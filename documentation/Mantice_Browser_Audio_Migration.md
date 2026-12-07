@@ -45,4 +45,6 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 ### After local commit
 
 - The Step 2 implementation and migration log have been committed locally on `dev`.
-- Push remains pending; production `main` has not been changed.
+- Commit `76e91f1` (`Isolate shared preset writes on dev`) was pushed successfully to `origin/dev`.
+- Production `main` was not changed. User reports `GITHUB_BRANCH=dev` is set on `mantice-dev`; the Railway deployment and runtime setting still need dashboard verification.
+- Until that deployment is confirmed healthy and running `76e91f1`, avoid sharing, renaming, or deleting presets from the dev service.
