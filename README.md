@@ -157,6 +157,11 @@ See [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) and [MEMORY_REPORT.md](MEMORY
 4. Backend runs at `https://mantice-production.up.railway.app`
 5. Update `docs/index.html` and `engine/static/index.html` → `MANTICE_API_BASE` if the Railway URL changes
 
+Shared-preset GitHub operations target `main` by default. For a staging Railway
+service, set `GITHUB_BRANCH=dev` so sharing and other shared-preset writes stay
+on the `dev` branch; do not enable those write actions until this setting is
+deployed and verified.
+
 The Railway deployment config lives in `railway.toml`. It uses `/api/presets`
 as the health check endpoint and the Docker container listens on Railway's
 runtime `PORT` variable.

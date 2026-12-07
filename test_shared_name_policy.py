@@ -6,6 +6,7 @@ from unittest.mock import patch
 import yaml
 
 from engine.web_server import (
+    _github_branch_from_env,
     _fresh_shared_preset_name,
     _requested_shared_name,
     _shared_name_set,
@@ -16,6 +17,12 @@ ROOT = Path(__file__).resolve().parent
 
 
 class SharedNamePolicyTests(unittest.TestCase):
+    def test_shared_content_branch_defaults_to_main_and_can_be_isolated(self):
+        self.assertEqual(_github_branch_from_env({}), "main")
+        self.assertEqual(_github_branch_from_env({"GITHUB_BRANCH": "dev"}), "dev")
+        self.assertEqual(_github_branch_from_env({"GITHUB_BRANCH": "  dev  "}), "dev")
+        self.assertEqual(_github_branch_from_env({"GITHUB_BRANCH": "  "}), "main")
+
     def test_manifest_names_are_normalized_across_both_formats(self):
         manifest = {
             "old": "  Magnetic Tape ",

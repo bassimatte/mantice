@@ -139,7 +139,19 @@ def _background_pitch_scan():
 
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
 GITHUB_REPO = "bassimatte/mantice"
-GITHUB_BRANCH = "main"
+
+
+def _github_branch_from_env(environ=None) -> str:
+    """Return the branch used for shared preset reads and writes.
+
+    Production stays on ``main`` by default; staging deployments can set
+    ``GITHUB_BRANCH=dev`` to isolate their shared-preset mutations.
+    """
+    source = os.environ if environ is None else environ
+    return str(source.get("GITHUB_BRANCH", "main")).strip() or "main"
+
+
+GITHUB_BRANCH = _github_branch_from_env()
 FREESOUND_API_KEY = os.environ.get("FREESOUND_API_KEY", "zwjXCAeWopixCMievVQ5q1FLmyh1DBvMf4HJuqNE")
 FREESOUND_BASE = "https://freesound.org/apiv2"
 
