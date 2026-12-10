@@ -1,35 +1,12 @@
+import { createMt19937 } from "./seeded-random.mjs";
+
 const TAU = 2 * Math.PI;
 const EXPORT_BLOCK = 4096;
 
 // NumPy RandomState uses MT19937 with a cached polar Box-Muller draw.
 export function createGrainRandom(seed) {
-  const size = 624;
-  const state = new Uint32Array(size);
-  state[0] = seed;
-  for (let i = 1; i < size; i++) {
-    state[i] = Math.imul(1812433253, state[i - 1] ^ (state[i - 1] >>> 30)) + i;
-  }
-  let index = size;
+  const { uniform } = createMt19937(seed);
   let spare;
-
-  function word() {
-    if (index === size) {
-      for (let i = 0; i < size; i++) {
-        const joined = (state[i] & 0x80000000) | (state[(i + 1) % size] & 0x7fffffff);
-        state[i] = state[(i + 397) % size] ^ (joined >>> 1) ^ ((joined & 1) ? 0x9908b0df : 0);
-      }
-      index = 0;
-    }
-    let value = state[index++];
-    value ^= value >>> 11;
-    value ^= (value << 7) & 0x9d2c5680;
-    value ^= (value << 15) & 0xefc60000;
-    return (value ^ (value >>> 18)) >>> 0;
-  }
-
-  function uniform() {
-    return ((word() >>> 5) * 67108864 + (word() >>> 6)) / 9007199254740992;
-  }
 
   return {
     uniform,

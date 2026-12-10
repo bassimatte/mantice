@@ -2221,7 +2221,7 @@ button:disabled {
             <option value="browser">Browser Audio</option>
           </select>
         </div>
-        <p id="playback-engine-note" role="status" style="padding:0 10px; font-size:11px; color:var(--text-dim)">Browser Audio uses fixed seeds for the five pilot presets.</p>
+        <p id="playback-engine-note" role="status" style="padding:0 10px; font-size:11px; color:var(--text-dim)">Browser Audio supports the five pilot presets and custom seeds.</p>
       </div>
       <div class="settings-divider"></div>
       <div class="settings-row">
@@ -4287,7 +4287,7 @@ async function loadPreset(path, el, analyticsOptions = {}) {
   if (!isStreaming) stopAurora();  // don't kill waveform if audio is still playing
   markClean();
   browserPreset = data.browser_audio
-    ? { id: data.browser_audio, path, params: currentParams, signature: JSON.stringify(collectParams()) }
+    ? { id: data.browser_audio, path, params: currentParams, signature: browserPresetSignature(collectParams()) }
     : null;
   undoStack.length = 0;
   redoStack.length = 0;
@@ -6700,7 +6700,7 @@ function drawAurora() {
   auroraTime += 0.008;
 
   const layers = getLayerFrequencies();
-  const numLayers = layers.length || 1;
+  const numLayers = layers.length;
 
   // Global ribbon (background) — full spectrum RMS
   let globalAmp = 0;
@@ -7633,8 +7633,10 @@ function liveReload(crossfadeOverride = null) {
     clearTimeout(_liveReloadTimer);
     _liveReloadTimer = null;
   }
-  if (browserSession && !eligibleBrowserPreset()) {
-    usePythonFallback('Edited settings use Python playback.');
+  if (browserSession) {
+    const params = collectParams();
+    if (!eligibleBrowserPreset(params)) usePythonFallback('Edited settings use Python playback.');
+    else browserSession.voice?.setMix(browserLayerMix(params));
     return;
   }
   if (ws && ws.readyState === WebSocket.OPEN && isStreaming) {
@@ -7973,13 +7975,29 @@ function _handlePreviewConnectionFailure(socket) {
 let browserPreset = null;
 let browserSession = null;
 let playbackGeneration = 0;
-const browserAudioHint = 'Browser Audio uses fixed seeds for the five pilot presets.';
+let browserCustomSeed = false;
+const browserAudioHint = 'Browser Audio supports the five pilot presets and custom seeds.';
 
-function eligibleBrowserPreset() {
+function browserLayerMix(params) {
+  return params.layers.map(layer => ({
+    muted: Boolean(layer.muted),
+    volume_db: Number(layer.volume_db ?? 0),
+  }));
+}
+
+function browserPresetSignature(params) {
+  if (!params) return null;
+  const layers = params.layers.map(({ muted, volume_db, ...layer }) => layer);
+  return JSON.stringify({ ...params, layers });
+}
+
+function eligibleBrowserPreset(params = collectParams()) {
   if (!browserPreset || browserPreset.params !== currentParams || browserPreset.path !== currentPresetPath) {
     return null;
   }
-  return browserPreset.signature === JSON.stringify(collectParams()) ? browserPreset : null;
+  if (browserPreset.signature !== browserPresetSignature(params)) return null;
+  return browserLayerMix(params).every(({ volume_db }) =>
+    Number.isFinite(volume_db) && volume_db >= -60 && volume_db <= 6) ? browserPreset : null;
 }
 
 function usePythonFallback(reason, options = {}) {
@@ -7989,7 +8007,13 @@ function usePythonFallback(reason, options = {}) {
 }
 
 function changePlaybackSeed() {
+  browserCustomSeed = true;
   if ($('playback-engine').value !== 'browser') return;
+  const preset = eligibleBrowserPreset();
+  if (preset) {
+    if (browserSession) doPreview({ restart: true });
+    return;
+  }
   if (browserSession) usePythonFallback('Custom seed settings use Python playback.');
   else {
     $('playback-engine').value = 'python';
@@ -8007,10 +8031,13 @@ async function doPreview(options = {}) {
   }
   if (options.reconnect || $('playback-engine').value !== 'browser') return doServerPreview(options);
   const preset = eligibleBrowserPreset();
-  if (!preset || Number.isFinite(options.seed)) {
+  const explicitSeed = Number.isFinite(options.seed);
+  const usesCustomSeed = explicitSeed || browserCustomSeed;
+  if (!preset) {
     return usePythonFallback('This preset or seed uses Python playback.', options);
   }
-  if (browserSession?.preset === preset && browserSession.context.state !== 'running') {
+  if (!options.restart && !explicitSeed &&
+      browserSession?.preset === preset && browserSession.context.state !== 'running') {
     try {
       await browserSession.context.resume();
     } catch (error) {
@@ -8018,10 +8045,17 @@ async function doPreview(options = {}) {
     }
     return;
   }
-  return doBrowserPreview(preset);
+  const requestedSeed = explicitSeed ? options.seed : !usesCustomSeed ? undefined
+    : $('seed-lock').dataset.state === '1' ? Number($('seed-value').value || NaN)
+      : Math.floor(Math.random() * 100000);
+  if (requestedSeed !== undefined &&
+      (!Number.isInteger(requestedSeed) || requestedSeed < 0 || requestedSeed > 99999)) {
+    return usePythonFallback('This seed uses Python playback.', options);
+  }
+  return doBrowserPreview(preset, requestedSeed);
 }
 
-async function doBrowserPreview(preset) {
+async function doBrowserPreview(preset, requestedSeed) {
   stopAudio();
   void stopGalleryAudition();
   if (_journeyPreviewCtx) {
@@ -8036,7 +8070,7 @@ async function doBrowserPreview(preset) {
   function fallback() {
     if (session && browserSession !== session) return;
     registerPlaybackFailed('stream', 'unsupported');
-    usePythonFallback('Browser Audio failed. Using Python playback.');
+    usePythonFallback('Browser Audio failed. Using Python playback.', { seed: requestedSeed });
   }
 
   try {
@@ -8059,24 +8093,27 @@ async function doBrowserPreview(preset) {
     const [module] = await Promise.all([import('/browser-audio/playback.mjs'), context.resume()]);
     if (!active()) return;
 
+    function started() {
+      if (!active() || session.started) return;
+      session.started = true;
+      clearTimeout(session.timer);
+      setLiveIndicator(false);
+      showState();
+      registerAudioPlaybackStarted(currentAnalyticsSource, 'stream');
+    }
     session.voice = await module.startBrowserVoice(context, preset.id, analyser, {
       active,
+      layerMix: () => browserLayerMix(collectParams()),
       failed: fallback,
-      started() {
-        if (!active()) return;
-        session.started = true;
-        clearTimeout(session.timer);
-        setLiveIndicator(false);
-        showState();
-        registerAudioPlaybackStarted(currentAnalyticsSource, 'stream');
-      },
-    });
+      started,
+    }, requestedSeed);
     if (!active()) return;
     currentSeed = session.voice.seed;
     if (!session.started) session.timer = setTimeout(fallback, 2000);
     drawSpectrum();
     startAurora();
   } catch (error) {
+    if (browserSession === session || !session) console.warn('Browser Audio startup failed:', error);
     fallback();
   }
 }

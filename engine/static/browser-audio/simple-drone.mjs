@@ -146,11 +146,15 @@ function createLayer(cfg, initial, rate) {
   const widthNorm = Math.sqrt((1 + cfg.width ** 2) * 0.5);
   const basePan = { front_left: 0.18, front_right: 0.82, rear_left: 0.25, rear_right: 0.75 }[cfg.quadrant] ?? 0.5;
   let filterBlock = -1;
+  let mixGain = 1;
+  let targetGain = 1;
+  let rampRemaining = 0;
+  const rampFrames = Math.max(1, Math.round(0.05 * rate));
   const elevation = cfg.elevation !== 0 || cfg.elevation_motion !== "static"
     ? createElevation(cfg, rate)
     : null;
 
-  return (frame, time, mix) => {
+  function render(frame, time, mix) {
     if (mono) {
       pair[0] = pair[1] = oscillator(time);
     } else {
@@ -191,8 +195,23 @@ function createLayer(cfg, initial, rate) {
       left = (mid + side) / widthNorm;
       right = (mid - side) / widthNorm;
     }
-    mix[0] += chorusL(left, time);
-    mix[1] += chorusR(right, time);
+    if (rampRemaining > 0) {
+      mixGain += (targetGain - mixGain) / rampRemaining;
+      rampRemaining--;
+    }
+    mix[0] += chorusL(left, time) * mixGain;
+    mix[1] += chorusR(right, time) * mixGain;
+  }
+
+  return {
+    render,
+    setMix(control, immediate) {
+      const gain = control.muted ? 0 : amplitude(control.volume_db - cfg.volume_db);
+      if (targetGain === gain) return;
+      targetGain = gain;
+      rampRemaining = immediate ? 0 : rampFrames;
+      if (immediate) mixGain = targetGain;
+    },
   };
 }
 
@@ -342,10 +361,17 @@ function createPilotEngine(preset, initial, rate) {
   let frame = 0;
 
   return {
+    setMix(controls, immediate = false) {
+      if (!Array.isArray(controls) || controls.length !== layers.length ||
+          controls.some(control => typeof control?.muted !== "boolean" ||
+            !Number.isFinite(control.volume_db) || control.volume_db < -60 || control.volume_db > 6)) return;
+      controls.forEach((control, i) => layers[i].setMix(control, immediate));
+    },
+
     render(left, right) {
       for (let i = 0; i < left.length; i++, frame++) {
         mix.fill(0);
-        for (const layer of layers) layer(frame, frame / rate, mix);
+        for (const layer of layers) layer.render(frame, frame / rate, mix);
         if (environment) {
           mix[0] = dcLeft(mix[0]);
           mix[1] = dcRight(mix[1]);

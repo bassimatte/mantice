@@ -1,3 +1,4 @@
+import { initializePilotVoices, initializeWavetablePhases } from "./pilot-seed.mjs";
 import { decodeGrainSamples } from "./granular-pilot.mjs";
 import { prepareGrainState, prepareTremorState } from "./simple-drone.mjs";
 import { decodePilotWavetables } from "./wavetable-pilot.mjs";
@@ -91,23 +92,42 @@ function getAssets(presetId) {
   return assetsByPreset.get(presetId);
 }
 
-export async function startBrowserVoice(context, presetId, destination, callbacks) {
+export async function startBrowserVoice(context, presetId, destination, callbacks, requestedSeed) {
   const [assets] = await Promise.all([
     getAssets(presetId),
     context.audioWorklet.addModule(workletUrl),
   ]);
   if (!callbacks.active()) return null;
-  const { snapshot, initial, state, impulse, reverb } = assets;
+  const { initial, state, impulse, reverb } = assets;
+  let { snapshot } = assets;
   const decoded = impulse ? await matchImpulseRate(context, impulse) : null;
   if (!callbacks.active()) return null;
   const { originalSamples, ...prepared } = state;
-  const processorState = originalSamples && context.sampleRate < initial.sampleRate
+  let processorState = originalSamples && context.sampleRate < initial.sampleRate
     ? prepareTremorState(snapshot, initial, originalSamples, context.sampleRate)
     : prepared;
+  if (requestedSeed !== undefined && requestedSeed !== state.seed) {
+    const constructor = snapshot.synthesis_constructor;
+    const voices = initializePilotVoices(constructor.preset.layers, requestedSeed);
+    processorState = {
+      ...processorState,
+      seed: requestedSeed,
+      layers: processorState.layers.map((layer, i) => {
+        const cfg = constructor.preset.layers[i];
+        if (cfg.type === "wavetable") return initializeWavetablePhases(cfg, layer, requestedSeed, i);
+        return voices[i] ? { ...layer, voices: voices[i] } : layer;
+      }),
+    };
+    snapshot = {
+      ...snapshot,
+      synthesis_constructor: { ...constructor, seed: requestedSeed },
+    };
+  }
+  const layerMix = callbacks.layerMix();
   const node = new AudioWorkletNode(context, "mantice-drone-pilot", {
     numberOfInputs: 0,
     outputChannelCount: [2],
-    processorOptions: { snapshot, initial: processorState, volume: 1 },
+    processorOptions: { snapshot, initial: processorState, volume: 1, layerMix },
   });
   let nodes = [];
   function stop() {
@@ -122,7 +142,11 @@ export async function startBrowserVoice(context, presetId, destination, callback
   node.addEventListener("processorerror", callbacks.failed, { once: true });
   try {
     nodes = connectVoice(context, node, destination, decoded, reverb, state.liveReverbRmsGain);
-    return { stop, seed: state.seed };
+    return {
+      stop,
+      seed: processorState.seed,
+      setMix(controls) { node.port.postMessage({ type: "layer-mix", controls }); },
+    };
   } catch (error) {
     stop();
     throw error;

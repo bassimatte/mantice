@@ -267,3 +267,27 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 - Use the existing local `dev` checkout. Run the integrated transport regressions and a ten-minute Tremor Cartography playback sample in Chromium. Sample browser heap and audio state during playback. Keep physical-device checks separate.
 - Preserve the verified pilot as a commit on `dev`. Check GitHub access for a dev-only push. Railway deployment and billing verification require confirmed dev service access.
 - The 69 focused Python tests and the normal-interface Chromium regression passed on the current checkout. The ten-minute playback sample has started. Commit this verified integration baseline while the playback sample runs against the same code.
+- Committed the verified integration as `1ebb20e` and pushed it to GitHub `dev`. Railway access and the deployed SHA remain unverified.
+
+### Browser-generated FM seeds — Before implementation
+
+- Add CPython-compatible integer-seeded FM voice initialization in JavaScript. Reuse MT19937 with separate Python and NumPy seeding, and compare the generated initialization against Python. Enable the normal seed controls for Simple Drone and Breathing Cathedral while keeping the five fixed export regressions.
+- Browser FM initialization matched the Simple Drone and Breathing Cathedral reference voice parameters within 1.2e-7. The live UI kept both on Browser Audio when changing to seeds 0, 42, and 99999. The 69 focused Python tests passed.
+- Extend the same initialization batch to Glacial Pressure's subtractive layer and Grain Cloud's granular layers. Their existing DSP already accepts new initial state or a new seed, respectively. Leave Tremor Cartography on the fixed seed until its wavetable initialization is ported.
+- Glacial Pressure's generated FM and subtractive parameters exactly matched their fixtures. Grain Cloud's FM parameters matched within 1.2e-7. A scratch PCG64 comparison matched NumPy state and first draws for representative 32-bit seeds. Port that wavetable phase initializer next so Tremor Cartography can also use custom seeds.
+- Verified 20 JavaScript/Python initialization comparisons across all five presets and seeds 0, 42, 99999, and the five export seeds. Maximum parameter difference was 1.2e-7. Chromium kept all five presets on Browser Audio after changing the seed.
+
+### Browser layer mixer — Before implementation
+
+- Keep per-layer volume and mute edits in the AudioWorklet. Ramp the relative gain in the existing DSP to preserve voice state and avoid clicks. Leave other synthesis edits on Python until verified individually. Test transport continuity and initial mute state.
+- Chromium verified that muting layers during playback preserves the context, but an all-muted restart did not emit the expected first-audio notification before the timeout. Treat an intentionally muted graph as started once connected, retain error handling, and verify that unmuting produces audio.
+- Diagnosed the all-muted restart failure as the shared Aurora visualizer reading a nonexistent layer when all were muted. Fix the empty-layer count and retain the worklet acknowledgement for intentional silence.
+- Chromium verified smooth layer volume and mute, an all-muted restart, and unmute on the same live context without opening a Python stream. All five fixed exports reproduced their previous browser WAVs. Next, measure local FastAPI CPU ticks and PCM WebSocket payload over equal playback intervals as a first cost proxy. This does not substitute for Railway metrics.
+
+### Seed, mixer, and playback checkpoint — Results
+
+- All five pilot presets now initialize live browser playback for arbitrary UI seeds from 0 to 99999. Fixed reference exports remain unchanged. Live layer volume, mute, and solo use a smoothed worklet mix. Other synthesis edits still fall back to Python.
+- The 69 focused Python tests and two JavaScript seed regressions passed. Chromium verified all five custom seeds, live layer volume and mute, starting all-muted and unmuting, failure fallback, and playback on a mobile-sized viewport. The five 22,050 Hz browser WAVs matched their earlier hashes.
+- The baseline Tremor Cartography session produced nonzero sampled audio across ten wall-clock minutes at native 44.1 kHz. Post-GC page JavaScript heap stayed between 3.60 and 3.82 MB. The audio clock advanced 536.85 seconds, below the 590-second assertion while other tests were running. This does not pass the realtime gate or establish native process memory behavior. Repeat in isolation, then verify on physical devices.
+- The 20-second local Simple Drone comparison observed 1,761,280 bytes of Python live PCM and zero Browser Audio PCM via WebSocket. The same server process accumulated 2.09 versus 1.01 CPU seconds, with concurrent/background activity, so use the PCM measurement as the reliable result. Railway CPU, memory, egress, and billing were not measured directly.
+- GitHub reported success for the `mantice-dev - mantice` status on baseline commit `1ebb20e`. No separate Railway control-plane command was run. Commit and push this seed and mixer checkpoint to `dev`, then check the new commit status. Next expand supported synthesis edits and investigate the isolated realtime profile. Keep Python as default.

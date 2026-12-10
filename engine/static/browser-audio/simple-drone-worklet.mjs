@@ -3,7 +3,7 @@ import {
 } from "./simple-drone.mjs";
 
 class DronePilotProcessor extends AudioWorkletProcessor {
-  constructor({ processorOptions: { snapshot, initial, volume } }) {
+  constructor({ processorOptions: { snapshot, initial, volume, layerMix } }) {
     super();
     const createEngine = {
       "Simple Drone": createSimpleDrone,
@@ -13,6 +13,8 @@ class DronePilotProcessor extends AudioWorkletProcessor {
       "Breathing Cathedral": createBreathingCathedral,
     }[snapshot.synthesis_constructor.preset.meta.name];
     this.engine = createEngine(snapshot, initial, sampleRate);
+    this.engine.setMix(layerMix, true);
+    this.intentionalSilence = layerMix?.every(control => control.muted);
     this.active = true;
     this.target = volume;
     this.gain = 0;
@@ -22,6 +24,9 @@ class DronePilotProcessor extends AudioWorkletProcessor {
     this.port.onmessage = ({ data }) => {
       if (data.type === "dispose") {
         this.active = false;
+      } else if (data.type === "layer-mix") {
+        this.engine.setMix(data.controls);
+        this.intentionalSilence = data.controls.every(control => control.muted);
       } else if (data.type === "volume" && Number.isFinite(data.value)) {
         this.target = Math.max(0, Math.min(1, data.value));
         this.pendingControl = data.id;
@@ -44,7 +49,7 @@ class DronePilotProcessor extends AudioWorkletProcessor {
       right[i] *= this.gain;
       if (!this.started) peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
     }
-    if (!this.started && peak > 0.0001) {
+    if (!this.started && (peak > 0.0001 || this.intentionalSilence)) {
       this.started = true;
       this.port.postMessage({ type: "started" });
     }
