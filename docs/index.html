@@ -7982,12 +7982,14 @@ function browserLayerMix(params) {
   return params.layers.map(layer => ({
     muted: Boolean(layer.muted),
     volume_db: Number(layer.volume_db ?? 0),
+    pan: Number(layer.pan ?? 0),
+    width: Number(layer.width ?? 1),
   }));
 }
 
 function browserPresetSignature(params) {
   if (!params) return null;
-  const layers = params.layers.map(({ muted, volume_db, ...layer }) => layer);
+  const layers = params.layers.map(({ muted, volume_db, pan, width, ...layer }) => layer);
   return JSON.stringify({ ...params, layers });
 }
 
@@ -7996,8 +7998,10 @@ function eligibleBrowserPreset(params = collectParams()) {
     return null;
   }
   if (browserPreset.signature !== browserPresetSignature(params)) return null;
-  return browserLayerMix(params).every(({ volume_db }) =>
-    Number.isFinite(volume_db) && volume_db >= -60 && volume_db <= 6) ? browserPreset : null;
+  return browserLayerMix(params).every(({ volume_db, pan, width }) =>
+    Number.isFinite(volume_db) && volume_db >= -60 && volume_db <= 6 &&
+    Number.isFinite(pan) && Math.abs(pan) <= 1 &&
+    Number.isFinite(width) && width >= 0 && width <= 2) ? browserPreset : null;
 }
 
 function usePythonFallback(reason, options = {}) {

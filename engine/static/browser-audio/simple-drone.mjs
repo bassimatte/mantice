@@ -143,8 +143,13 @@ function createLayer(cfg, initial, rate) {
   const tone = butterworth(cfg.filter_cutoff, rate, 2, cfg.filter_type === "hp");
   const toneL = cascade(tone);
   const toneR = cascade(tone);
-  const widthNorm = Math.sqrt((1 + cfg.width ** 2) * 0.5);
-  const basePan = { front_left: 0.18, front_right: 0.82, rear_left: 0.25, rear_right: 0.75 }[cfg.quadrant] ?? 0.5;
+  const quadrantPan = { front_left: 0.18, front_right: 0.82, rear_left: 0.25, rear_right: 0.75 }[cfg.quadrant] ?? 0.5;
+  const resolvePan = pan => pan === 0 ? quadrantPan : (pan + 1) / 2;
+  let basePan = resolvePan(cfg.pan ?? 0);
+  let targetPan = basePan;
+  let width = cfg.width;
+  let targetWidth = width;
+  let widthNorm = Math.sqrt((1 + width ** 2) * 0.5);
   let filterBlock = -1;
   let mixGain = 1;
   let targetGain = 1;
@@ -155,6 +160,15 @@ function createLayer(cfg, initial, rate) {
     : null;
 
   function render(frame, time, mix) {
+    if (rampRemaining > 0) {
+      mixGain += (targetGain - mixGain) / rampRemaining;
+      basePan += (targetPan - basePan) / rampRemaining;
+      if (width !== targetWidth) {
+        width += (targetWidth - width) / rampRemaining;
+        widthNorm = Math.sqrt((1 + width ** 2) * 0.5);
+      }
+      rampRemaining--;
+    }
     if (mono) {
       pair[0] = pair[1] = oscillator(time);
     } else {
@@ -189,15 +203,11 @@ function createLayer(cfg, initial, rate) {
       elevation(frame, pair);
       [left, right] = pair;
     }
-    if (Math.abs(cfg.width - 1) >= 0.01) {
+    if (Math.abs(width - 1) >= 0.01) {
       const mid = (left + right) * 0.5;
-      const side = (left - right) * (0.5 * cfg.width);
+      const side = (left - right) * (0.5 * width);
       left = (mid + side) / widthNorm;
       right = (mid - side) / widthNorm;
-    }
-    if (rampRemaining > 0) {
-      mixGain += (targetGain - mixGain) / rampRemaining;
-      rampRemaining--;
     }
     mix[0] += chorusL(left, time) * mixGain;
     mix[1] += chorusR(right, time) * mixGain;
@@ -207,10 +217,18 @@ function createLayer(cfg, initial, rate) {
     render,
     setMix(control, immediate) {
       const gain = control.muted ? 0 : amplitude(control.volume_db - cfg.volume_db);
-      if (targetGain === gain) return;
+      const pan = resolvePan(control.pan);
+      if (targetGain === gain && targetPan === pan && targetWidth === control.width) return;
       targetGain = gain;
+      targetPan = pan;
+      targetWidth = control.width;
       rampRemaining = immediate ? 0 : rampFrames;
-      if (immediate) mixGain = targetGain;
+      if (immediate) {
+        mixGain = targetGain;
+        basePan = targetPan;
+        width = targetWidth;
+        widthNorm = Math.sqrt((1 + width ** 2) * 0.5);
+      }
     },
   };
 }
@@ -364,7 +382,9 @@ function createPilotEngine(preset, initial, rate) {
     setMix(controls, immediate = false) {
       if (!Array.isArray(controls) || controls.length !== layers.length ||
           controls.some(control => typeof control?.muted !== "boolean" ||
-            !Number.isFinite(control.volume_db) || control.volume_db < -60 || control.volume_db > 6)) return;
+            !Number.isFinite(control.volume_db) || control.volume_db < -60 || control.volume_db > 6 ||
+            !Number.isFinite(control.pan) || Math.abs(control.pan) > 1 ||
+            !Number.isFinite(control.width) || control.width < 0 || control.width > 2)) return;
       controls.forEach((control, i) => layers[i].setMix(control, immediate));
     },
 
