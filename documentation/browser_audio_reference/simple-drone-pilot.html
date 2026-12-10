@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mantice browser audio pilot</title>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
+    button { font: inherit; padding: .5rem 1rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Mantice browser audio pilot</h1>
+    <p>Simple Drone export · 30 seconds · 22,050 Hz · stereo PCM-16 · seed 41001</p>
+    <button id="export" disabled>Download WAV</button>
+    <p id="status" role="status">Loading reference parameters…</p>
+    <section aria-labelledby="live-heading">
+      <h2 id="live-heading">Live playback</h2>
+      <p><label>Preset
+        <select id="live-preset" disabled>
+          <option value="simple-drone">Simple Drone</option>
+          <option value="glacial-pressure">Glacial Pressure</option>
+          <option value="tremor-cartography" disabled>Tremor Cartography</option>
+          <option value="grain-cloud" disabled>Grain Cloud</option>
+          <option value="breathing-cathedral" disabled>Breathing Cathedral</option>
+        </select>
+      </label></p>
+      <button id="play" disabled>Play</button>
+      <button id="stop" disabled>Stop</button>
+      <p><label>Volume <input id="volume" type="range" min="0" max="1" step="0.01" value="0.25"></label></p>
+      <p id="live-status" role="status"></p>
+      <p id="live-timing"></p>
+    </section>
+  </main>
+  <script type="module">
+    import { renderSimpleDroneWav, prepareGrainState, prepareTremorState } from "../../engine/static/browser-audio/simple-drone.mjs";
+
+    import { decodeGrainSamples } from "../../engine/static/browser-audio/granular-pilot.mjs";
+    import { decodePilotWavetables } from "../../engine/static/browser-audio/wavetable-pilot.mjs";
+    import { prepareLiveImpulse, setupLivePlayback } from "./simple-drone-live.mjs";
+
+    const button = document.querySelector("#export");
+    const status = document.querySelector("#status");
+    async function read(path, format = "json") {
+      const response = await fetch(path);
+      if (!response.ok) throw new Error(`Could not load ${path} (HTTP ${response.status})`);
+      return response[format]();
+    }
+
+    try {
+      const [snapshot, initial] = await Promise.all([
+        read("simple-drone.json"),
+        read("simple-drone-initial-state.json"),
+      ]);
+      button.disabled = false;
+      status.textContent = "";
+
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        status.textContent = "Rendering…";
+        // Give the browser a frame to show the status before synchronous DSP.
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        try {
+          const wav = renderSimpleDroneWav(snapshot, initial);
+          const url = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "Simple Drone browser.wav";
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          status.textContent = "WAV ready.";
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          button.disabled = false;
+        }
+      });
+      try {
+        const [glacialSnapshot, glacialInitial, cathedralWav] = await Promise.all([
+          read("glacial-pressure.json"),
+          read("glacial-pressure-initial-state.json"),
+          read("../../engine/impulse_responses/cathedral.wav", "arrayBuffer"),
+        ]);
+        const cathedral = await prepareLiveImpulse(
+          cathedralWav.slice(0), glacialSnapshot.resolved_export_preset.reverb.decay_trim,
+        );
+        const presets = {
+          "simple-drone": { snapshot, initial },
+          "glacial-pressure": { snapshot: glacialSnapshot, initial: glacialInitial, impulse: cathedral },
+        };
+        setupLivePlayback(presets);
+
+        const fullCathedral = prepareLiveImpulse(cathedralWav, 1);
+        // Keep the existing presets playable while the additional assets load.
+        async function addPreset(key, load) {
+          const option = document.querySelector(`#live-preset option[value="${key}"]`);
+          try {
+            presets[key] = await load();
+            option.disabled = false;
+          } catch (error) {
+            option.textContent += " unavailable";
+            console.error(error);
+          }
+        }
+
+        for (const [key, prepare] of [
+          ["grain-cloud", async (snapshot, initial) =>
+            prepareGrainState(snapshot, initial, await decodeGrainSamples(snapshot, document.baseURI))],
+          ["breathing-cathedral", (_snapshot, initial) => initial],
+        ]) {
+          void addPreset(key, async () => {
+            const [snapshot, initial, impulse] = await Promise.all([
+              read(key + ".json"),
+              read(key + "-initial-state.json"),
+              fullCathedral,
+            ]);
+            return { snapshot, initial: await prepare(snapshot, initial), impulse };
+          });
+        }
+
+        await addPreset("tremor-cartography", async () => {
+          const [tremorSnapshot, tremorInitial, infiniteWav] = await Promise.all([
+            read("tremor-cartography.json"),
+            read("tremor-cartography-initial-state.json"),
+            read("../../engine/impulse_responses/infinite.wav", "arrayBuffer"),
+          ]);
+          const [tables, infinite] = await Promise.all([
+            decodePilotWavetables(tremorSnapshot, document.baseURI),
+            prepareLiveImpulse(infiniteWav, tremorSnapshot.resolved_export_preset.reverb.decay_trim),
+          ]);
+          const started = performance.now();
+          const prepared = prepareTremorState(tremorSnapshot, tremorInitial, tables);
+          performance.measure("Tremor Cartography wavetable preparation", { start: started });
+          return {
+            snapshot: tremorSnapshot,
+            initial: prepared,
+            impulse: infinite,
+            prepareForRate: rate => rate >= prepared.sampleRate
+              ? prepared : prepareTremorState(tremorSnapshot, tremorInitial, tables, rate),
+          };
+        });
+      } catch (error) {
+        document.querySelector('#live-status').textContent = error.message;
+      }
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,144 @@
+{
+  "source": {
+    "repo": "bassimatte/mantice",
+    "branch": "dev",
+    "commit": "31f861b8a6d204a518d12b0d85746c755876ba2e"
+  },
+  "runtime": {
+    "python": "3.12.14",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "libsndfile": "1.2.2",
+    "packages": {
+      "PyYAML": "6.0.4",
+      "annotated-doc": "0.0.7",
+      "annotated-types": "0.8.0",
+      "anyio": "4.16.0",
+      "cffi": "2.1.1",
+      "click": "8.5.1",
+      "fastapi": "0.165.2",
+      "h11": "0.16.0",
+      "httptools": "0.9.0",
+      "idna": "3.21",
+      "lameenc": "1.9.0",
+      "numpy": "2.5.5",
+      "opentelemetry-api": "1.46.1",
+      "pip": "25.0.1",
+      "pycparser": "3.12",
+      "pydantic": "2.14.4",
+      "pydantic_core": "2.50.5",
+      "python-dotenv": "1.2.4",
+      "scipy": "1.18.1",
+      "soundfile": "0.14.0",
+      "starlette": "1.10.0",
+      "typing-inspection": "0.4.5",
+      "typing_extensions": "4.16.0",
+      "uvicorn": "0.56.0",
+      "uvloop": "0.23.0",
+      "watchfiles": "1.3.0",
+      "websockets": "17.4"
+    }
+  },
+  "capture": {
+    "endpoint": "POST /api/render",
+    "duration_seconds": 30,
+    "sample_rate_hz": 22050,
+    "channels": [
+      "left",
+      "right"
+    ],
+    "frames": 661500,
+    "wav_subtype": "PCM_16",
+    "synthesis_chunk_frames": 4096,
+    "loudness_normalization": true
+  },
+  "measurement_method": {
+    "input": "Decoded PCM-16 WAV, float64 PCM normalized to full scale",
+    "integrated_lufs": "engine.post_processing.integrated_loudness",
+    "sample_peak_dbfs": "20 log10 of maximum absolute sample across both channels",
+    "true_peak_dbtp_estimate": "20 log10 of peak across both channels after SciPy resample_poly at 4x",
+    "channel_rms_dbfs": "20 log10 of per-channel RMS across all frames, left then right",
+    "determinism": "Two sequential calls per preset with identical inputs. Compare full WAV SHA-256."
+  },
+  "renders": [
+    {
+      "preset": "Simple Drone",
+      "seed": 41001,
+      "parameter_snapshot": "simple-drone.json",
+      "parameter_snapshot_sha256": "d9eacfe1484c5b9dadf029aa7beebf3da36393087a78420c84cb09f7e3a2dac7",
+      "wav_filename": "Simple Drone.wav",
+      "wav_sha256": "12c9f33670f178daab427f446f9673053ff3dce7160ce6c25e303ac582934c05",
+      "repeat_wav_sha256": "12c9f33670f178daab427f446f9673053ff3dce7160ce6c25e303ac582934c05",
+      "integrated_lufs": -18.0,
+      "sample_peak_dbfs": -8.002781,
+      "true_peak_dbtp_estimate": -7.997253,
+      "channel_rms_dbfs": [
+        -19.417038,
+        -18.914809
+      ]
+    },
+    {
+      "preset": "Glacial Pressure",
+      "seed": 41002,
+      "parameter_snapshot": "glacial-pressure.json",
+      "parameter_snapshot_sha256": "5ddbf7e5b5cdbe400204ad64e83f4123dced8231f9132bd82d3bc6cf63110cd2",
+      "wav_filename": "Glacial Pressure.wav",
+      "wav_sha256": "9d5454cb63180d69c29d944eea10264093d31f7faa8810e2c3f771c0a2878b1c",
+      "repeat_wav_sha256": "9d5454cb63180d69c29d944eea10264093d31f7faa8810e2c3f771c0a2878b1c",
+      "integrated_lufs": -18.000001,
+      "sample_peak_dbfs": -6.246164,
+      "true_peak_dbtp_estimate": -6.240637,
+      "channel_rms_dbfs": [
+        -14.802368,
+        -17.279494
+      ]
+    },
+    {
+      "preset": "Tremor Cartography",
+      "seed": 41003,
+      "parameter_snapshot": "tremor-cartography.json",
+      "parameter_snapshot_sha256": "ff25f73a4fcc98f34c497d9af9af1997ec5adfe879cab992eda42804bdde8415",
+      "wav_filename": "Tremor Cartography.wav",
+      "wav_sha256": "f580299419a20b60928b5561b0692ffd90efb0171eef3d51d474ee86000edf49",
+      "repeat_wav_sha256": "f580299419a20b60928b5561b0692ffd90efb0171eef3d51d474ee86000edf49",
+      "integrated_lufs": -18.870771,
+      "sample_peak_dbfs": -1.491132,
+      "true_peak_dbtp_estimate": -1.485152,
+      "channel_rms_dbfs": [
+        -12.962787,
+        -12.680715
+      ]
+    },
+    {
+      "preset": "Grain Cloud",
+      "seed": 41004,
+      "parameter_snapshot": "grain-cloud.json",
+      "parameter_snapshot_sha256": "6aeb9f2eb700d0d7badbc35d36ea504b3326cf698db7c81e9f083162e7a369ab",
+      "wav_filename": "Grain Cloud.wav",
+      "wav_sha256": "5197dbc635512ed1d5b4e61720089130126cd26a05505d854ab168c9ba8a65af",
+      "repeat_wav_sha256": "5197dbc635512ed1d5b4e61720089130126cd26a05505d854ab168c9ba8a65af",
+      "integrated_lufs": -18.0,
+      "sample_peak_dbfs": -3.231059,
+      "true_peak_dbtp_estimate": -3.219339,
+      "channel_rms_dbfs": [
+        -21.938504,
+        -18.362404
+      ]
+    },
+    {
+      "preset": "Breathing Cathedral",
+      "seed": 41005,
+      "parameter_snapshot": "breathing-cathedral.json",
+      "parameter_snapshot_sha256": "25480d16d96f1ce6d24bd1ef644c2459a6a3076636f1837fad83b57dec9b9340",
+      "wav_filename": "Breathing Cathedral.wav",
+      "wav_sha256": "679ede3c023464589ae0f1312f9343ca2807448b5ec1fd964fe2cf39f7adad25",
+      "repeat_wav_sha256": "679ede3c023464589ae0f1312f9343ca2807448b5ec1fd964fe2cf39f7adad25",
+      "integrated_lufs": -18.963963,
+      "sample_peak_dbfs": -1.005507,
+      "true_peak_dbtp_estimate": -0.99998,
+      "channel_rms_dbfs": [
+        -11.066415,
+        -13.783622
+      ]
+    }
+  ]
+}

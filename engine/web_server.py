@@ -826,6 +826,53 @@ import threading as _threading
 _threading.Thread(target=_background_pitch_scan, daemon=True).start()
 
 
+_BROWSER_AUDIO_REFERENCE = _ROOT / "documentation" / "browser_audio_reference"
+_BROWSER_AUDIO_PRESETS = {
+    "presets/essentials/Simple Drone.yaml": "simple-drone",
+    "presets/subharmonic/Glacial Pressure.yaml": "glacial-pressure",
+    "presets/experimental/Tremor Cartography.yaml": "tremor-cartography",
+    "presets/experimental/Grain Cloud.yaml": "grain-cloud",
+    "presets/sacred/Breathing Cathedral.yaml": "breathing-cathedral",
+}
+
+
+def _browser_audio_snapshot(preset_id: str) -> dict:
+    return json.loads((_BROWSER_AUDIO_REFERENCE / f"{preset_id}.json").read_text(encoding="utf-8"))
+
+
+def _browser_audio_preset_id(path: str, params: dict) -> str | None:
+    try:
+        relative = Path(path).resolve().relative_to(_ROOT).as_posix()
+        preset_id = _BROWSER_AUDIO_PRESETS.get(relative)
+        if preset_id:
+            reference = _browser_audio_snapshot(preset_id)["request"]["params"]
+            if {**params, "duration": reference["duration"]} == reference:
+                return preset_id
+    except (OSError, ValueError, KeyError):
+        pass
+    return None
+
+
+app.mount("/browser-audio", StaticFiles(directory=_STATIC_DIR / "browser-audio"), name="browser-audio")
+
+
+@app.get("/api/browser-audio/impulse/{space}")
+async def browser_audio_impulse(space: str):
+    if space not in {"cathedral", "infinite"}:
+        return JSONResponse({"error": "Unsupported browser audio impulse"}, status_code=404)
+    return FileResponse(_STATIC_DIR.parent / "impulse_responses" / f"{space}.wav", media_type="audio/wav")
+
+
+@app.get("/api/browser-audio/preset/{preset_id}")
+async def browser_audio_preset(preset_id: str):
+    if preset_id not in _BROWSER_AUDIO_PRESETS.values():
+        return JSONResponse({"error": "Unsupported browser audio preset"}, status_code=404)
+    initial = json.loads(
+        (_BROWSER_AUDIO_REFERENCE / f"{preset_id}-initial-state.json").read_text(encoding="utf-8")
+    )
+    return JSONResponse({"snapshot": _browser_audio_snapshot(preset_id), "initial": initial})
+
+
 @app.get("/", response_class=HTMLResponse)
 async def index():
     html_path = _STATIC_DIR / "index.html"
@@ -1244,7 +1291,11 @@ async def load_preset_endpoint(path: str):
     try:
         preset = load_preset(path)
         params = _preset_to_ui_params(preset)
-        return JSONResponse({"ok": True, "params": params})
+        result = {"ok": True, "params": params}
+        browser_preset = _browser_audio_preset_id(path, params)
+        if browser_preset:
+            result["browser_audio"] = browser_preset
+        return JSONResponse(result)
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
 

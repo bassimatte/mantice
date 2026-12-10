@@ -1,0 +1,130 @@
+import { decodeGrainSamples } from "./granular-pilot.mjs";
+import { prepareGrainState, prepareTremorState } from "./simple-drone.mjs";
+import { decodePilotWavetables } from "./wavetable-pilot.mjs";
+
+const workletUrl = new URL("./simple-drone-worklet.mjs", import.meta.url);
+
+export async function prepareLiveImpulse(wav, trim) {
+  const decoder = new OfflineAudioContext(2, 1, 44100);
+  const decoded = await decoder.decodeAudioData(wav);
+  if (!(trim > 0 && trim < 1)) return decoded;
+  const frames = Math.floor(decoded.length * trim);
+  const buffer = decoder.createBuffer(decoded.numberOfChannels, frames, decoded.sampleRate);
+  const fade = Math.floor(frames * 0.1);
+  for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
+    buffer.copyToChannel(decoded.getChannelData(channel).subarray(0, frames), channel);
+    const samples = buffer.getChannelData(channel);
+    for (let i = 0; i < fade; i++) samples[frames - fade + i] *= 1 - i / (fade - 1);
+  }
+  return buffer;
+}
+
+export async function matchImpulseRate(context, impulse) {
+  if (impulse.sampleRate === context.sampleRate) return impulse;
+  const render = new OfflineAudioContext(
+    impulse.numberOfChannels,
+    Math.ceil(impulse.duration * context.sampleRate),
+    context.sampleRate,
+  );
+  const source = render.createBufferSource();
+  source.buffer = impulse;
+  source.connect(render.destination);
+  source.start();
+  return render.startRendering();
+}
+
+export function connectVoice(context, node, output, impulse, reverb, wetRmsGain) {
+  if (!impulse) {
+    node.connect(output);
+    return [];
+  }
+  const dry = context.createGain();
+  const wet = context.createGain();
+  const convolver = context.createConvolver();
+  dry.gain.value = 1 - reverb.mix;
+  wet.gain.value = reverb.mix * wetRmsGain;
+  convolver.normalize = false;
+  convolver.buffer = impulse;
+  node.connect(dry).connect(output);
+  node.connect(convolver).connect(wet).connect(output);
+  return [dry, wet, convolver];
+}
+
+async function fetchAsset(url, format) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Browser Audio asset returned HTTP ${response.status}`);
+  return response[format]();
+}
+
+const assetsByPreset = new Map();
+
+async function loadPresetAssets(presetId) {
+  const { snapshot, initial } = await fetchAsset("/api/browser-audio/preset/" + presetId, "json");
+  const reverb = snapshot.resolved_export_preset.reverb;
+  const [impulse, state] = await Promise.all([
+    reverb?.enabled
+      ? fetchAsset("/api/browser-audio/impulse/" + reverb.space, "arrayBuffer")
+        .then(wav => prepareLiveImpulse(wav, reverb.decay_trim))
+      : null,
+    (async () => {
+      if (presetId === "grain-cloud") {
+        return prepareGrainState(snapshot, initial, await decodeGrainSamples(snapshot, import.meta.url));
+      }
+      if (presetId === "tremor-cartography") {
+        const samples = await decodePilotWavetables(snapshot, import.meta.url);
+        return { ...prepareTremorState(snapshot, initial, samples), originalSamples: samples };
+      }
+      return initial;
+    })(),
+  ]);
+  return { snapshot, initial, state, impulse, reverb };
+}
+
+function getAssets(presetId) {
+  if (!assetsByPreset.has(presetId)) {
+    const pending = loadPresetAssets(presetId).catch(error => {
+      assetsByPreset.delete(presetId);
+      throw error;
+    });
+    assetsByPreset.set(presetId, pending);
+  }
+  return assetsByPreset.get(presetId);
+}
+
+export async function startBrowserVoice(context, presetId, destination, callbacks) {
+  const [assets] = await Promise.all([
+    getAssets(presetId),
+    context.audioWorklet.addModule(workletUrl),
+  ]);
+  if (!callbacks.active()) return null;
+  const { snapshot, initial, state, impulse, reverb } = assets;
+  const decoded = impulse ? await matchImpulseRate(context, impulse) : null;
+  if (!callbacks.active()) return null;
+  const { originalSamples, ...prepared } = state;
+  const processorState = originalSamples && context.sampleRate < initial.sampleRate
+    ? prepareTremorState(snapshot, initial, originalSamples, context.sampleRate)
+    : prepared;
+  const node = new AudioWorkletNode(context, "mantice-drone-pilot", {
+    numberOfInputs: 0,
+    outputChannelCount: [2],
+    processorOptions: { snapshot, initial: processorState, volume: 1 },
+  });
+  let nodes = [];
+  function stop() {
+    node.port.postMessage({ type: "dispose" });
+    node.port.close();
+    node.disconnect();
+    for (const effect of nodes) effect.disconnect();
+  }
+  node.port.onmessage = ({ data }) => {
+    if (data.type === "started") callbacks.started();
+  };
+  node.addEventListener("processorerror", callbacks.failed, { once: true });
+  try {
+    nodes = connectVoice(context, node, destination, decoded, reverb, state.liveReverbRmsGain);
+    return { stop, seed: state.seed };
+  } catch (error) {
+    stop();
+    throw error;
+  }
+}

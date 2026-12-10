@@ -2213,6 +2213,16 @@ button:disabled {
         <span class="settings-label">Theme</span>
         <button class="zoom-btn" id="btn-theme-header" title="Toggle dark/light mode">◑</button>
       </div>
+      <div id="playback-engine-settings" style="display:none">
+        <div class="settings-row">
+          <label for="playback-engine" class="settings-label">Playback engine</label>
+          <select id="playback-engine" aria-describedby="playback-engine-note" style="font:inherit; background:var(--surface); color:var(--text); border:1px solid var(--border)">
+            <option value="python" selected>Python</option>
+            <option value="browser">Browser Audio</option>
+          </select>
+        </div>
+        <p id="playback-engine-note" role="status" style="padding:0 10px; font-size:11px; color:var(--text-dim)">Browser Audio uses fixed seeds for the five pilot presets.</p>
+      </div>
       <div class="settings-divider"></div>
       <div class="settings-row">
         <button class="settings-info-btn" id="btn-docs-settings">ⓘ Info &amp; Docs</button>
@@ -4276,6 +4286,9 @@ async function loadPreset(path, el, analyticsOptions = {}) {
   applyParamsToUI(currentParams);
   if (!isStreaming) stopAurora();  // don't kill waveform if audio is still playing
   markClean();
+  browserPreset = data.browser_audio
+    ? { id: data.browser_audio, path, params: currentParams, signature: JSON.stringify(collectParams()) }
+    : null;
   undoStack.length = 0;
   redoStack.length = 0;
   const presetEntry = allPresets.find(preset => preset.path === path);
@@ -7494,6 +7507,11 @@ function markClean() {
   savedParamsSnapshot = currentParams ? JSON.stringify(currentParams) : null;
   refreshSliderDefaults();
   $('dirty-indicator').style.display = 'none';
+  if (browserSession && browserSession.params !== currentParams) {
+    // Official loads set their browser snapshot after markClean returns.
+    const previous = browserSession;
+    queueMicrotask(() => { if (browserSession === previous) doPreview(); });
+  }
 }
 
 const FAST_LAYER_XFADE_SECS = 0.05;
@@ -7614,6 +7632,10 @@ function liveReload(crossfadeOverride = null) {
   if (_liveReloadTimer !== null) {
     clearTimeout(_liveReloadTimer);
     _liveReloadTimer = null;
+  }
+  if (browserSession && !eligibleBrowserPreset()) {
+    usePythonFallback('Edited settings use Python playback.');
+    return;
   }
   if (ws && ws.readyState === WebSocket.OPEN && isStreaming) {
     const params = collectParams();
@@ -7948,8 +7970,118 @@ function _handlePreviewConnectionFailure(socket) {
   }
 }
 
+let browserPreset = null;
+let browserSession = null;
+let playbackGeneration = 0;
+const browserAudioHint = 'Browser Audio uses fixed seeds for the five pilot presets.';
+
+function eligibleBrowserPreset() {
+  if (!browserPreset || browserPreset.params !== currentParams || browserPreset.path !== currentPresetPath) {
+    return null;
+  }
+  return browserPreset.signature === JSON.stringify(collectParams()) ? browserPreset : null;
+}
+
+function usePythonFallback(reason, options = {}) {
+  $('playback-engine').value = 'python';
+  $('playback-engine-note').textContent = reason;
+  return doServerPreview(options);
+}
+
+function changePlaybackSeed() {
+  if ($('playback-engine').value !== 'browser') return;
+  if (browserSession) usePythonFallback('Custom seed settings use Python playback.');
+  else {
+    $('playback-engine').value = 'python';
+    $('playback-engine-note').textContent = 'Custom seed settings use Python playback.';
+  }
+}
+
 async function doPreview(options = {}) {
-  if (_morphingActive()) { return doJourneyStream(); }  // morphing overrides normal preview
+  if (_morphingActive()) {
+    if ($('playback-engine').value === 'browser') {
+      $('playback-engine').value = 'python';
+      $('playback-engine-note').textContent = 'Journeys use Python playback.';
+    }
+    return doJourneyStream();
+  }
+  if (options.reconnect || $('playback-engine').value !== 'browser') return doServerPreview(options);
+  const preset = eligibleBrowserPreset();
+  if (!preset || Number.isFinite(options.seed)) {
+    return usePythonFallback('This preset or seed uses Python playback.', options);
+  }
+  if (browserSession?.preset === preset && browserSession.context.state !== 'running') {
+    try {
+      await browserSession.context.resume();
+    } catch (error) {
+      if (browserSession?.preset === preset) usePythonFallback('Browser Audio could not resume. Using Python.');
+    }
+    return;
+  }
+  return doBrowserPreview(preset);
+}
+
+async function doBrowserPreview(preset) {
+  stopAudio();
+  void stopGalleryAudition();
+  if (_journeyPreviewCtx) {
+    _journeyPreviewCtx.close().catch(() => {});
+    _journeyPreviewCtx = null;
+  }
+  audioStartTracked = false;
+  markAudioStartRequested();
+  registerPlaybackRequested('stream');
+  let session;
+
+  function fallback() {
+    if (session && browserSession !== session) return;
+    registerPlaybackFailed('stream', 'unsupported');
+    usePythonFallback('Browser Audio failed. Using Python playback.');
+  }
+
+  try {
+    const context = new window.AudioContext();
+    session = { context, preset, params: currentParams, voice: null, timer: null, started: false };
+    browserSession = session;
+    const active = () => browserSession === session;
+    setStatus('Starting Browser Audio…');
+    setLiveIndicator(true);
+    const analyser = startSpectrum(context);
+    analyser.connect(monitorInputFor(context));
+    const showState = () => {
+      if (!active() || !session.started) return;
+      isStreaming = context.state === 'running';
+      setStatus(isStreaming
+        ? `Browser Audio · seed ${currentSeed}`
+        : 'Browser Audio paused — press Play to resume');
+    };
+    context.addEventListener('statechange', showState);
+    const [module] = await Promise.all([import('/browser-audio/playback.mjs'), context.resume()]);
+    if (!active()) return;
+
+    session.voice = await module.startBrowserVoice(context, preset.id, analyser, {
+      active,
+      failed: fallback,
+      started() {
+        if (!active()) return;
+        session.started = true;
+        clearTimeout(session.timer);
+        setLiveIndicator(false);
+        showState();
+        registerAudioPlaybackStarted(currentAnalyticsSource, 'stream');
+      },
+    });
+    if (!active()) return;
+    currentSeed = session.voice.seed;
+    if (!session.started) session.timer = setTimeout(fallback, 2000);
+    drawSpectrum();
+    startAurora();
+  } catch (error) {
+    fallback();
+  }
+}
+
+async function doServerPreview(options = {}) {
   const reconnecting = options && options.reconnect === true;
   const requestedSeed = Number(options && options.seed);
   if (!reconnecting) {
@@ -7964,6 +8096,7 @@ async function doPreview(options = {}) {
   if (!reconnecting) registerPlaybackRequested('stream');
 
   stopAudio();
+  const generation = playbackGeneration;
   _wsReconnects = reconnectCount;
   _previewWanted = true;
   _mobileFallbackActive = false;
@@ -7982,11 +8115,14 @@ async function doPreview(options = {}) {
     streamingCtx = createStreamingAudioContext();
     if (streamingCtx.state === 'suspended') await streamingCtx.resume();
   } catch (error) {
+    if (generation !== playbackGeneration) return;
     registerPlaybackFailed('stream', analyticsPlaybackFailureReason(error, 'unsupported'));
     stopAudio();
     setStatus('Audio streaming is unavailable in this browser');
     return;
   }
+
+  if (generation !== playbackGeneration) return;
 
   // Keep AudioContext alive while waiting for WS/Render cold start (iOS suspends after inactivity)
   startCtxKeepAlive();
@@ -8124,6 +8260,14 @@ async function doPreview(options = {}) {
 }
 
 function stopAudio() {
+  playbackGeneration++;
+  const previousBrowser = browserSession;
+  browserSession = null;
+  if (previousBrowser) {
+    clearTimeout(previousBrowser.timer);
+    previousBrowser.voice?.stop();
+    if (previousBrowser.context.state !== 'closed') previousBrowser.context.close().catch(() => {});
+  }
   finishSupportPlaybackMeter();
   stopPlaybackMilestones();
   isStreaming = false;
@@ -11393,6 +11537,17 @@ function init() {
   // Transport buttons
   $('btn-preview').addEventListener('click', doPreview);
   $('btn-stop').addEventListener('click', stopAudioAndMaybeSupport);
+  const engineSelect = $('playback-engine');
+  engineSelect.value = 'python';
+  if (!MANTICE_API_BASE && window.isSecureContext && window.AudioWorkletNode && window.AudioContext) {
+    $('playback-engine-settings').style.display = '';
+  }
+  engineSelect.addEventListener('change', () => {
+    $('playback-engine-note').textContent = browserAudioHint;
+    if (browserSession || _previewWanted || _segPlaying) doPreview();
+  });
+  $('seed-value').addEventListener('change', changePlaybackSeed);
+
 
   // Docs modal
   $('docs-close').addEventListener('click', () => $('docs-overlay').classList.remove('open'));
@@ -11521,7 +11676,7 @@ function init() {
     $('duration').removeAttribute('max');
     $('hires-toggle').title = '48kHz / 24-bit (no artificial duration limit in the local web interface)';
   }
-  initToggle('seed-lock');
+  initToggle('seed-lock', changePlaybackSeed);
 
   // Binaural method radio
   document.querySelectorAll('input[name="binaural-method"]').forEach(r => {
@@ -12015,6 +12170,7 @@ async function doJourneyPreview() {
   // Stop existing preview
   if (_journeyPreviewCtx) { try { _journeyPreviewCtx.close(); } catch(_){} _journeyPreviewCtx = null; }
   stopAudio();
+  const generation = playbackGeneration;
   audioStartTracked = false;
   markAudioStartRequested();
   registerPlaybackRequested('rendered');
@@ -12031,6 +12187,7 @@ async function doJourneyPreview() {
       throw new Error(err.error || res.statusText);
     }
     const arrayBuf = await res.arrayBuffer();
+    if (generation !== playbackGeneration) return;
     failureStage = 'decode';
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) {
@@ -12041,6 +12198,11 @@ async function doJourneyPreview() {
     const ctx = new AudioContextClass();
     _journeyPreviewCtx = ctx;
     const audioBuf = await ctx.decodeAudioData(arrayBuf);
+    if (generation !== playbackGeneration) {
+      if (_journeyPreviewCtx === ctx) _journeyPreviewCtx = null;
+      if (ctx.state !== 'closed') await ctx.close();
+      return;
+    }
     const source = ctx.createBufferSource();
     source.buffer = audioBuf;
     source.connect(monitorInputFor(ctx));
@@ -12057,6 +12219,7 @@ async function doJourneyPreview() {
       maybeShowSupportPrompt('listening');
     };
   } catch (e) {
+    if (generation !== playbackGeneration) return;
     console.error('[journey preview]', e);
     const fallbackReason = failureStage === 'decode' ? 'decode' : 'network';
     registerPlaybackFailed('rendered', e.analyticsReason || analyticsPlaybackFailureReason(e, fallbackReason));

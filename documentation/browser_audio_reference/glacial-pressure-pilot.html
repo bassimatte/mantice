@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mantice Glacial Pressure export pilot</title>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
+    button { font: inherit; padding: .5rem 1rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Glacial Pressure export pilot</h1>
+    <p>30 seconds · 22,050 Hz · stereo PCM-16 · seed 41002</p>
+    <button id="export" disabled>Download WAV</button>
+    <p id="status" role="status">Loading reference parameters and cathedral impulse response…</p>
+  </main>
+  <script type="module">
+    import { renderGlacialPressureWav } from "../../engine/static/browser-audio/glacial-pressure.mjs";
+
+    const button = document.querySelector("#export");
+    const status = document.querySelector("#status");
+    async function read(path, format) {
+      const response = await fetch(path);
+      if (!response.ok) throw new Error(`Could not load ${path} (HTTP ${response.status})`);
+      return response[format]();
+    }
+
+    try {
+      const [snapshot, initial, impulse] = await Promise.all([
+        read("glacial-pressure.json", "json"),
+        read("glacial-pressure-initial-state.json", "json"),
+        read("../../engine/impulse_responses/cathedral.wav", "arrayBuffer"),
+      ]);
+      button.disabled = false;
+      status.textContent = "";
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        status.textContent = "Rendering…";
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        try {
+          const wav = await renderGlacialPressureWav(snapshot, initial, impulse);
+          const url = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "Glacial Pressure browser.wav";
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          status.textContent = "WAV ready.";
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          button.disabled = false;
+        }
+      });
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  </script>
+</body>
+</html>

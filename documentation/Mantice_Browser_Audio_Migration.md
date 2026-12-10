@@ -48,3 +48,222 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 - Commit `76e91f1` (`Isolate shared preset writes on dev`) was pushed successfully to `origin/dev`.
 - Production `main` was not changed. User reports `GITHUB_BRANCH=dev` is set on `mantice-dev`; the Railway deployment and runtime setting still need dashboard verification.
 - Until that deployment is confirmed healthy and running `76e91f1`, avoid sharing, renaming, or deleting presets from the dev service.
+
+### Railway verification checkpoint — 2026-12-07
+
+- Verified that the local checkout and GitHub `dev` both point to `31f861b` and that `76e91f1` is in its history. The working tree was clean before this documentation update. The isolation code reads `GITHUB_BRANCH`, trims whitespace, and defaults to `main` for an unset or blank value.
+- The operator reports setting `GITHUB_BRANCH=dev` on `mantice-dev`. Step 2 remains pending until the operator confirms the Railway service tracks `bassimatte/mantice` on `dev`, has `GITHUB_BRANCH=dev`, and is running a healthy active deployment at `76e91f1` or a later `dev` commit containing it. Record the deployed SHA when available. Keep shared-preset share, rename, and delete actions on hold until confirmation.
+
+### Step 3 — Planned after Railway confirmation
+
+- Record the Railway confirmation here and log the render procedure before rendering. Use the existing Python server engine as the reference and default. Capture 30 seconds of stereo audio at 22,050 Hz for Simple Drone (`41001`), Glacial Pressure (`41002`), Tremor Cartography (`41003`), Grain Cloud (`41004`), and Breathing Cathedral (`41005`).
+- Save the exact render parameter snapshots and measurement manifest. Keep temporary WAV files outside Git. Record the render results, verification, and next step here. Start no browser-engine replacement in Step 3. Obtain separate approval before committing, pushing, merging, or deploying.
+
+### Railway confirmation and capture procedure
+
+- The operator confirmed that `mantice-dev` tracks `dev`, has `GITHUB_BRANCH=dev`, and is running a healthy deployment containing `76e91f1`. The exact deployed SHA was not provided. This closes the Step 2 verification gate by operator confirmation.
+- Prepare an isolated Python environment under `/tmp` using the server requirements. Capture locally from the checked-out `dev` revision through the existing standard WAV export endpoint with its default loudness normalization. Use the built-in YAML presets and the server's UI parameter conversion, overriding duration to 30 seconds. Redirect exports to `/tmp` in the capture process.
+- Before accepting the capture, render each preset twice and compare WAV SHA-256 hashes. Check stereo, 22,050 Hz, PCM-16, 661,500 frames, finite samples, and nonzero signal. Save the exact request and synthesis constructor parameters with the preset provenance and record loudness, peak, and channel RMS in the measurement manifest.
+
+- The server dependencies installed in the temporary environment, and the local export capture started at `31f861b`. Once all five repeat checks pass, copy the five JSON parameter snapshots and measurement manifest into `documentation/browser_audio_reference/`. Verify the hashes again against the copied snapshots and temporary WAVs, then check the working tree for unintended changes.
+
+### Step 3 — Capture results
+
+- Captured all five references from the existing Python export endpoint at `dev` commit `31f861b`. Every WAV is 30 seconds, stereo PCM-16 at 22,050 Hz, with 661,500 frames and finite, nonzero signal in both channels. Each repeated render matched its reference byte for byte.
+- Saved the exact export requests, resolved export presets, and synthesis constructor parameters in [the reference directory](browser_audio_reference/). The [measurement manifest](browser_audio_reference/measurement-manifest.json) records runtime versions, measurement definitions, WAV and snapshot hashes, integrated loudness, sample peak, estimated true peak, and RMS by channel. Rechecked the copied snapshot hashes, the source YAML hashes, and both WAV hashes for each preset.
+- Reference WAVs are temporary at `/tmp/mantice-step3.NpksrY/reference/exports/`. Repeat WAVs are in `/tmp/mantice-step3.NpksrY/repeat/exports/`. The capture ran locally and made no Railway changes. The Python engine remains the reference and default.
+- Next step for review is to use these snapshots and measurements to define browser parity criteria, including tolerances for loudness, peak, and stereo balance, and a listening comparison for each preset. Keep the standard export settings and fixed seeds for the comparisons. Browser implementation and any commit, push, merge, or deploy are pending separate direction.
+
+### Parity test specification — Sample rates
+
+- Standard export compatibility uses 22,050 Hz. Compare 30-second stereo browser exports against the existing Python references using the same preset snapshots and fixed seeds.
+- Live browser playback uses the actual sample rate reported by the active `AudioContext.sampleRate`. Record that rate with the browser and device for each run, and check playback stability and responsiveness at that rate.
+- Both sample-rate targets are confirmed. Next, define the numeric tolerances and listening checks for export comparisons and the pass criteria for live playback before implementing browser synthesis.
+
+### Accepted parity gates
+
+- Every preset must pass individually. Standard export must produce a stereo PCM-16 WAV with exactly 661,500 frames at 22,050 Hz and signal in both channels. Compared with Python, integrated loudness must be within 1 LUFS, estimated true peak within 1.5 dB and at or below −0.9 dBTP, and the difference between left and right RMS levels within 1 dB. Two exports with the same seed and settings must produce identical PCM in the same browser build and environment. Record spectral differences for diagnosis.
+- Listen to the full 30-second pairs at matched loudness with engine labels hidden. Check pitch, tone, movement, stereo placement, and sense of space. A reproducible audible regression fails the pair. Recheck suspected differences with loudness matching disabled.
+- Test live at the active audio context rate in desktop Chrome, Firefox, and Safari, iOS Safari, and Android Chrome. Start within 500 ms once assets are ready and deliver live control changes to the engine within 100 ms before intentional smoothing. Run each preset for two minutes without audible glitches, dropouts, or unexpected stops. Run the most demanding preset for ten minutes and check for sustained memory growth. Test repeated Play/Stop, preset changes, and background/foreground recovery. Playback should resume where permitted or offer a clear resume action, with no duplicate audio or stale play state.
+
+### Next implementation checkpoint — Simple Drone
+
+- Start with a local offline comparison harness that reads the recorded request and measurements for Simple Drone at seed 41001. Verify the harness against the Python reference before using it for the first browser WAV.
+- Port the Simple Drone signal path exercised by the saved snapshot. It uses two seeded FM layers with harmonics and drift, stereo motion, and chorus on Octave Shimmer, followed by export saturation and loudness processing. The resolved export preset has no reverb. Build the DSP so the offline renderer and the later AudioWorklet can share it.
+- Complete the export measurement and listening checks before wiring live playback. Keep Python as the default. Record each implementation plan and its outcome here on local `dev`.
+
+### Comparison tool — Before implementation
+
+- Add a local Python CLI that uses the capture manifest, verifies the snapshot and Python WAV hashes, and recomputes the recorded metrics using the existing loudness function and the recorded peak and RMS methods. Support a reference-only check and a candidate comparison with two WAVs for exact PCM repeatability. Report the accepted numeric gates and leave listening and live playback to their separate checks.
+- Verify Simple Drone against the original temporary reference. Exercise passing and failing candidate paths with temporary WAVs outside Git.
+
+### Comparison tool — Results
+
+- Added `compare_browser_audio.py`. With the server Python dependencies installed, run `python compare_browser_audio.py --reference "/path/to/Simple Drone.wav"` for reference verification. Add `--candidate first.wav --repeat second.wav` for the numeric export gates and exact PCM repeatability check. Use `--preset "Preset Name"` for another manifest entry. The CLI emits JSON and exits with 0 for pass, 1 for a failed numeric or repeatability gate, and 2 for invalid input or reference verification failure.
+- All five original Python captures reproduced the manifest measurements within its recorded precision and passed comparison against their repeated captures. The CLI rejected an attenuated candidate, different repeat PCM, and a mono candidate. The original and test WAVs stayed outside Git.
+- Next, implement Simple Drone offline synthesis and export on local `dev`, using seed 41001 and the recorded snapshot. Run both browser exports through the comparison tool, then perform the listening check.
+
+### Simple Drone offline pilot — Before implementation
+
+- Extract the initial voice state for seed 41001 and filter coefficients from the unchanged Python engine into a pilot fixture. The JavaScript pilot will synthesize audio frame by frame from that state and the recorded parameters. The fixture contains no rendered samples. General seed generation and variable-rate filters are deferred until after this fixed-reference pilot.
+- Implement two FM layers, layer low-pass filtering, stereo drift, chorus, master filtering and compression, and the offline export saturation, loudness gain, peak ceiling, and WAV encoding. Keep synthesis callable in blocks with persistent state for later AudioWorklet integration.
+- Add a standalone browser page for offline export without changing the Mantice UI or server routing. Render twice in Chromium and run the existing WAV comparison tool. Keep WAVs outside Git and record the results and any remaining listening checks.
+
+### Simple Drone offline pilot — Results
+
+- Added the standalone [export page](browser_audio_reference/simple-drone-pilot.html), the JavaScript DSP module, and the seed-41001 initial-state fixture. The renderer synthesizes fresh PCM on each export. This pilot uses the Python-generated initial voice state and coefficients at 22,050 Hz. General seed and sample-rate support remain future work.
+- Two downloads from independent pages in headless Chromium 156.0.8078.79 were byte-identical and passed all numeric export gates. The browser measured −18.000 LUFS, −7.999 dBTP estimated, and a −0.00051 dB stereo balance delta from Python. The WAV SHA-256 was `3fdf4cb6fdacbafcc359bbfb23a2a4c2cb2cc1a17973554e325b6363b40a6207`. The two WAVs are temporary in `/tmp/mantice-browser-pilot.A9IB0q/`.
+- As a spectral diagnostic, Welch band-energy differences were under 0.005 dB per channel in the measured 20–140 Hz, 140–400 Hz, and 400–1,500 Hz bands. Rendering 4,096 synthesis frames in 128-frame blocks produced exactly the same samples as one call to render all 4,096 frames.
+- Next, perform the agreed full-length, level-matched listening comparison. The numeric checks pass. Listening and live browser playback are still pending. Python remains the default, and the pilot changes are local and uncommitted on `dev`.
+
+### Simple Drone offline pilot — Listening result
+
+- On 2026-12-08, the operator reported hearing no difference between the Python reference and the browser export. Record this as a listening pass for Simple Drone. The listening setup and whether the engine labels were hidden were not reported.
+- With all numeric checks passed and no audible difference reported, the next implementation is an opt-in Simple Drone AudioWorklet pilot on local `dev`. Use the live audio context's actual sample rate to derive oscillator and modulation timing, delay lengths, and filter coefficients. Recheck the 22,050 Hz offline export and run the live playback gates separately. Keep Python as the default.
+
+### Simple Drone AudioWorklet pilot — Before implementation
+
+- Add opt-in live controls to the standalone pilot on local `dev`. Reuse the block renderer with runtime Butterworth coefficients, oscillator timing, and chorus lengths derived from the worklet rate. Preserve the existing coefficient path for standard WAV export.
+- Add a worklet with smoothed volume, an onset ramp, and acknowledgments for the first audible block and volume application. Test context suspension and recovery, repeated Play/Stop, native-rate audio, and the offline export regression. Keep the existing Mantice and Railway entry points unchanged.
+
+### Simple Drone AudioWorklet pilot — Implementation
+
+- Added Play, Stop, Resume, and volume to the [standalone browser pilot](browser_audio_reference/simple-drone-pilot.html). To run it locally, serve the repository root with `python -m http.server 8873 --bind 127.0.0.1` and open `http://127.0.0.1:8873/documentation/browser_audio_reference/simple-drone-pilot.html`.
+- The worklet uses the Simple Drone synthesis and master dynamics at the context rate with an initial gain ramp and smoothed volume. Full-buffer export saturation, loudness normalization, and WAV encoding remain in the offline export. The pilot still uses the saved seed-41001 voice state.
+- Headless Chromium measured a first audible rendering block after 80 ms at the native 44,100 Hz and 329 ms at a requested 48,000 Hz. Volume acknowledgments arrived after 4 ms and 7 ms respectively. These are measurements from UI event to worklet acknowledgment, including message delivery, rather than physical speaker latency.
+- At both rates an OfflineAudioContext rendered two seconds of distinct left/right signal without empty 128-frame blocks. JavaScript block rendering also produced identical samples for whole-buffer and split calls at 22,050, 44,100, 48,000, and 96,000 Hz. The two fresh 22,050 Hz browser WAVs matched the previous browser hash and passed all export comparison checks.
+- In the native-rate run, Chromium's audio clock advanced 120.14 seconds in real time while the test exercised volume changes. Both rates passed explicit context suspension and Resume, plus repeated Play/Stop with each stopped context closed. This automated test did not assess audible device glitches or real mobile backgrounding.
+- The next validation is a hands-on playback check on desktop and mobile, including real background recovery and the longer memory check. Preset switching is outside this single-preset pilot and should be tested when more browser presets are available. Python remains the default. Changes are local and uncommitted on `dev`; Railway and production were untouched.
+
+### Simple Drone live preview — Operator feedback
+
+- On 2026-12-08, the operator reported that the hosted private preview worked. Record this as a successful hands-on smoke test. Device, browser, timing, test duration, and background recovery were not specified, so the complete live playback checks remain open.
+- Next, capture the device and browser details, verify foreground playback and recovery after switching away, and run the ten-minute check. Then map Glacial Pressure against its Python snapshot at seed 41002 and use the same offline measurement and listening gates for its first browser export.
+
+### Glacial Pressure offline pilot — Before implementation
+
+- The operator confirmed live Simple Drone works and noted its volume is low. Leave the live gain as-is for now. Keep the device matrix and extended live checks open.
+- Reuse the fixed-seed offline synthesis and export path for Glacial Pressure. Extend it for its subtractive saw layer, low-pass and high-pass layer filters, stereo width, and master EQ. Capture the seed-41002 voice initialization and filter coefficients from Python. Use the existing cathedral IR with the Python resampler, decay trim, and wet/dry RMS matching.
+- Produce two fresh Glacial Pressure WAVs from a standalone browser page and check the agreed export gates. Recheck the Simple Drone WAV hash and keep its worklet path available. Stage only pilot assets in the existing private preview if available so the operator can do the listening comparison.
+
+### Glacial Pressure offline pilot — Results
+
+- Added the standalone [export page](browser_audio_reference/glacial-pressure-pilot.html), seed-41002 synthesis state, layer DSP, and an OfflineAudioContext convolver using the existing cathedral asset. The browser applies the reference IR resampling, decay fade, and wet RMS matching before export normalization.
+- Chromium generated two byte-identical Glacial Pressure WAVs matching the 30-second stereo PCM-16 contract at 22,050 Hz. All numeric gates passed. The browser render measured −18.000 LUFS and −6.499 dBTP estimated. Relative to Python, estimated true peak moved −0.259 dB and stereo balance +0.031 dB. Welch band-energy comparisons over 20–140, 140–400, and 400–1,500 Hz differed by at most 0.152 dB per channel.
+- Simple Drone reproduced its previous WAV hash and Play/Stop passed a fresh Chromium smoke test. Both pilots were also exercised through the existing private preview. Glacial Pressure WAVs and the randomized A/B listening pair are temporary and outside Git.
+- Next is the full 30-second Glacial Pressure listening comparison with engine labels hidden. If it passes, plan the live version separately, including the treatment of reverb in real time. Changes remain local and uncommitted on `dev`. Python remains the default.
+
+### Glacial Pressure offline pilot — Listening result
+
+- On 2026-12-08, the operator reported that the two unlabeled Glacial Pressure clips sounded identical. Record this as a listening pass alongside the numeric export pass.
+- Next, plan opt-in Glacial Pressure live playback at the active audio context rate. Preserve the cathedral character with a real-time reverb path, then verify Play/Stop, volume, recovery, and switching between Glacial Pressure and Simple Drone. Keep Python as the default.
+
+### Glacial Pressure live pilot — Before implementation
+
+- Add Glacial Pressure to the standalone pilot's live preset selector. Reuse the synthesis engine in the AudioWorklet and adapt its band and master filters, oscillator timing, and chorus lengths to the actual audio context rate.
+- Use the existing cathedral impulse in a real-time ConvolverNode with the saved trim and mix. Calibrate a fixed wet gain from the export reference's RMS ratio so the live graph can stream continuously. Leave the existing Simple Drone volume and the standard export paths in place.
+- Crossfade preset changes within one audio context, release retired worklet graphs, and verify Play/Stop, volume, suspend/Resume, repeated switching, active-rate stereo synthesis, and the two offline exports. Update the existing private preview with the verified pilot assets.
+
+### Glacial Pressure live pilot — Implementation
+
+- Added the live preset selector to the existing standalone pilot. Glacial Pressure uses the same AudioWorklet processor at the browser's context rate, with filters mapped to that rate. The live cathedral convolver uses the source impulse, a 0.8 decay trim, a 0.25 mix, and a fixed wet RMS gain of 0.0387926790 derived from the Python reference. Live startup and volume behavior remain separate from full-buffer export mastering.
+- Switching uses a 60 ms crossfade within one AudioContext. The outgoing worklet and its effect nodes are released after the crossfade. Stop closes the current context.
+- Both browser WAV exports matched their previous hashes. Glacial Pressure passed the numeric comparison again, and Simple Drone's Play/Stop passed a fresh Chromium smoke test. The pilot assets were refreshed in the existing private preview.
+- Headless Chromium measured Glacial Pressure's first audible worklet block at 133 ms at native 44,100 Hz and 352 ms at requested 48,000 Hz, with volume acknowledgments at 6 ms and 5 ms, respectively. These are browser acknowledgment measurements. The tests verified a trimmed cathedral impulse in the live graph at each rate.
+- Native 44,100 Hz playback advanced 120.26 seconds with live volume changes and nonzero output sampled throughout. At both 44,100 and 48,000 Hz, Chromium passed six live switches, explicit suspension/Resume, and repeated Play/Stop. Each completed switch left one connected worklet, and stopped audio contexts closed. Block-continuity checks also passed at 22,050, 44,100, 48,000, and 96,000 Hz.
+- Next, listen to the transition both ways on desktop and phone, try actual background recovery, and complete the longer memory and device checks. These automated results do not establish audible transition quality or mobile background behavior. Then proceed with the Tremor Cartography offline port. Python remains the default. Changes are local and uncommitted on `dev`, with Railway and production untouched.
+
+### Tremor Cartography offline pilot — Before implementation
+
+- The operator reported that the two-preset live pilot worked. Record a successful live smoke test. Extended device and memory checks remain open.
+- Port Tremor Cartography at seed 41003. Decode its three bundled tables at their source rate, normalize and band-limit them, and reproduce the saved scan motion, tremor, stereo routing, Earth and Air, and Infinite convolution. Capture the seeded voice initialization from the existing Python engine. Use deterministic browser noise for the low-level Air layer and compare its audible result.
+- Render twice in Chromium, run the numeric parity gates, and rerun the previous export regressions. Use the private preview for a randomized listening pair if the numeric checks pass. Keep WAVs outside Git and leave live Tremor playback for the next gate.
+
+### Tremor Cartography offline pilot — Results
+
+- Added the standalone [export page](browser_audio_reference/tremor-cartography-pilot.html), seeded oscillator state, and browser wavetable DSP. The browser decodes the three original bundled tables, normalizes their frames, applies harmonic limits using FFT, interpolates phase and frame position, and applies the saved scan motion. Earth and Air feed the master before Infinite convolution and export mastering. Air uses a seeded browser Gaussian generator, which yields a different low-level noise sequence from NumPy.
+- Two independent Chromium WAVs at seed 41003 were byte-identical with SHA-256 `8e4e80c8ff18077b84a6aecdfb32294aa75424f51a9f27d658108dc901158fb0`. All numeric export gates passed. The browser measured −18.870749 LUFS and −1.485137 dBTP estimated. It differed from Python by 0.000022 LUFS, 0.000015 dB estimated true peak, and 0.000148 dB stereo balance in absolute terms. Welch band-energy comparisons over 20–140, 140–400, and 400–1,500 Hz differed by less than 0.00045 dB per channel.
+- Simple Drone and Glacial Pressure reproduced their previous export hashes. The Simple Drone live Play/Stop smoke test also passed. Repeated the browser checks against the staged private preview and verified that both temporary unlabeled listening clips are served. All WAVs stayed outside Git.
+- Next is the blind full-length listening comparison, with attention to the wavetable movement, tectonic bass, and Infinite reverb. If it passes, plan Tremor Cartography live playback and measure wavetable preparation and real-time cost. Work remains local and uncommitted on `dev` and Python remains the default.
+
+### Tremor Cartography live pilot — Before implementation
+
+- The operator reported hearing no difference between the unlabeled Tremor Cartography renders. Record a listening pass alongside the export measurements.
+- Add Tremor Cartography to the existing live selector. Decode and band-limit its tables on the page before Play, pass prepared tables to the existing worklet, and synthesize at the device rate. Use the Infinite impulse and calibrate its live wet gain from the Python export. Cache each preset's impulse separately so crossfades preserve the correct reverb.
+- Test startup, volume, sustained playback, context recovery, and switching among the three presets. Recheck all three prior offline hashes and update the private preview. Keep Python as the default and leave Railway untouched.
+- The first cold 48 kHz start took 516 ms, above the 500 ms gate. Move impulse decoding into asset preparation and render only the rate conversion when required at Play. Repeat the startup and switching checks after the change.
+
+### Tremor Cartography live pilot — Implementation
+
+- Added Tremor Cartography to the existing live selector. The page prepares 8 MiB of band-limited tables before enabling that preset. The worklet receives prepared samples and renders at the context rate. The live graph uses the 12-second Infinite impulse, the saved 0.44 mix, and a fixed wet RMS gain of 0.0270276842 derived from the Python reference. Impulses are decoded before Play, resampled only when the device rate differs, and cached by preset within the context.
+- After moving the decode off the Play path, Chromium measured wavetable preparation at 244–256 ms, first audible worklet blocks at 129 ms at native 44,100 Hz and 474 ms at requested 48,000 Hz, and volume acknowledgments at 3 ms and 4 ms respectively. These are browser timings. Four seconds of isolated worklet output rendered offline at 16,000, 44,100, and 48,000 Hz without silent blocks, with finite stereo output, in 228–551 ms on the Cloud machine.
+- The private preview is updated. All three offline WAVs matched their earlier browser hashes and the Tremor Cartography numeric checks still pass. The initial 48 kHz timing miss was recorded before the latency fix.
+- Native 44,100 Hz playback advanced 120.20 seconds with changing volume and nonzero output sampled throughout. Both rates passed six switches across all three presets, verified reuse of the correct 12.0-second Infinite and 4.8-second cathedral buffers, and passed explicit suspension/Resume and repeated Play/Stop. Each completed switch left one connected worklet. Both stopped contexts closed.
+- Next, listen to Tremor Cartography and switch among the presets on a physical device. Mobile background recovery and the extended memory check remain open. After the live smoke test, proceed with the Grain Cloud offline port at seed 41004. All changes remain local and uncommitted on `dev`; Railway and production were untouched.
+
+### Grain Cloud offline pilot — Before implementation
+
+- Port Grain Cloud at seed 41004 while the remaining Tremor Cartography device checks stay open. Reuse the standard export and cathedral convolution. Decode the two bundled Vorbis samples, port their mono resampling and source filter, reproduce NumPy's seeded grain scheduling with the saved position curves, and add the elevation processing used by all three layers.
+- Verify two independent 30-second stereo downloads at 22,050 Hz against Python, rerun the previous export regressions, and prepare the blind listening pair in the existing private preview if the numeric checks pass. Keep the samples and generated WAVs out of new Git artifacts.
+
+### Grain Cloud offline pilot — Results
+
+- Added the standalone [export page](browser_audio_reference/grain-cloud-pilot.html), seeded FM state, and browser granular renderer. It decodes the existing bowl and bowed-glass samples in Chromium, mixes and resamples them for the standard export, and reproduces the seeded grain scheduling, pitch ratios, Hann envelopes, and saved position curves. The three layers use the reference elevation motion and stereo processing before the cathedral convolution and export mastering.
+- Two independent Chromium WAVs at seed 41004 were byte-identical with SHA-256 `da5c8720b64755be860f9b39646e9006e8fabfb15a897ce5461ca139a5e58a43`. All numeric export gates passed. The browser measured −18.000001 LUFS and −3.213195 dBTP estimated. Relative to Python, estimated true peak moved +0.00614 dB and stereo balance −0.00962 dB. Welch band-energy comparisons over 20–140, 140–400, and 400–1,500 Hz differed by less than 0.015 dB per channel.
+- Simple Drone, Glacial Pressure, and Tremor Cartography reproduced their previous export hashes. The preview reproduced both Grain Cloud WAVs and served the unlabeled listening pair. Generated WAVs remain outside Git.
+- Next is the blind full-length listening comparison, with attention to the grain envelopes, bowl and glass textures, stereo movement, and cathedral ambience. If it passes, plan the Grain Cloud live worklet path and check scheduling cost and sample preparation. Changes remain local and uncommitted on `dev`; Python remains the default and Railway was untouched.
+
+### Breathing Cathedral offline pilot — Before implementation
+
+- Proceed with the independent Breathing Cathedral export while the Grain Cloud listening result is pending. Reuse the ported FM, elevation, Earth, Air, master, and cathedral convolution stages. Capture the seeded FM voice state and reproduce the reference Air noise stream with the existing NumPy-compatible generator.
+- Render two Chromium WAVs at seed 41005 and check the agreed numeric gates. Rerun the four existing export regressions and put an unlabeled listening pair in the private preview if the gates pass. Keep Python as the default and generated WAVs outside Git.
+
+### Breathing Cathedral offline pilot — Results
+
+- Added the standalone [export page](browser_audio_reference/breathing-cathedral-pilot.html) and seed-41005 FM state. The browser reuses the FM, elevation, Earth, and cathedral convolution stages and uses the NumPy-compatible normal generator for this preset's Air noise.
+- Two independent Chromium downloads were byte-identical with SHA-256 `4acac13948628b5dcb0ba9c493b7a51ba476b9924e15c08dca26a1e016f11a1b` and passed all numeric export gates. The browser render measured −18.968645 LUFS and −0.999980 dBTP estimated. It differed from Python by 0.004682 LUFS and 0.000177 dB of stereo balance, with the same estimated true peak. Welch band-energy comparisons over 20–140, 140–400, and 400–1,500 Hz differed by less than 0.004 dB per channel.
+- All four previous Chromium export hashes matched. The first parallel browser run was interrupted, so the renders were rerun sequentially. Restored and checked the private preview routes for both listening pairs after the Cloud reconnection. WAVs remain outside Git.
+- Next, complete the blind listening checks for Grain Cloud and Breathing Cathedral before adding either to the live pilot. All five presets have passed numeric offline parity. Work remains local and uncommitted on `dev`, with Python as default and Railway untouched.
+
+### Listening preview — Recovery plan
+
+- The operator reported that the Grain Cloud and Breathing Cathedral clips were unavailable. All four temporary WAVs are still present. The Cloud preview port had no listener. Restore the private preview and provide a single listening page that loads each WAV into the browser's audio player with its A/B label.
+- Restored the listener on port 3000 and added the temporary listening page. Chromium loaded and played all four 30-second clips. Starting another clip paused the previous one. The A/B labels are unchanged. Both listening results are pending.
+
+### Grain Cloud and Breathing Cathedral live pilot — Before implementation
+
+- The operator gave the go-ahead after the listening page was restored. Treat this as approval to continue with both presets. Individual listening observations were not reported.
+- Add both presets to the existing AudioWorklet pilot. Grain Cloud will prepare source samples before Play and sustain grain scheduling at the context rate, holding the final automation position after 30 seconds. Breathing Cathedral will reuse the existing native-rate FM and environment paths. Calibrate each cathedral wet gain from its Python export.
+- Verify native-rate playback, switching, resume, stop, and the five offline regression hashes. Refresh the existing private preview without changing the Mantice default or Railway.
+
+### Grain Cloud and Breathing Cathedral live pilot — Implementation
+
+- Added both presets to the existing live selector. Grain Cloud prepares its filtered samples before enabling Play and schedules grains at the context rate. It keeps emitting grains after the 30-second position curves finish. Isolated granular tests confirmed output past 41 seconds at 44.1 and 48 kHz. Breathing Cathedral uses the shared native-rate FM and environment stages.
+- Both presets use the full six-second cathedral impulse and share its decoded buffer within a context. The fixed wet RMS gains measured from Python were 0.0410746173 for Grain Cloud and 0.0442257543 for Breathing Cathedral. Glacial Pressure retains its trimmed cathedral impulse and Tremor Cartography retains Infinite.
+- Chromium reported first audible worklet blocks at 88–168 ms for Grain Cloud and 96–105 ms for fresh Breathing Cathedral starts across 44.1 and 48 kHz. Observed volume acknowledgments took 3–11 ms. Five switches, explicit suspension/Resume, and teardown passed at both rates. All five offline WAVs matched their earlier browser hashes.
+- In parallel two-minute foreground Chromium runs at the native 44.1 kHz rate, audio clocks advanced 119.48 seconds for Grain Cloud and 119.49 seconds for Breathing Cathedral while output was sampled and volume changed every ten seconds. Both contexts closed on Stop. This automated run measured signal in the browser. Physical-device listening, mobile background recovery, browser coverage, and the ten-minute memory check remain open.
+- Next, try both presets and preset transitions in the private preview on a physical device. Keep the five fixed-seed presets as regressions when planning opt-in integration into the normal Mantice UI. Python remains the default. Changes are local and uncommitted on `dev`, and Railway and production were untouched.
+
+### Five-preset live pilot — Operator feedback
+
+- The operator reported that the live pilot worked very well. Record this as a successful hands-on smoke test. Device details, mobile background behavior, and the ten-minute memory run remain unreported.
+- Next, finish the outstanding device checks and design opt-in integration in the normal Mantice interface on local dev. Start with the five validated preset snapshots, retain Python as the default and fallback, and check that switching engines or handling a worklet failure leaves one active audio path. General seed and editable-preset support remain separate milestones.
+
+### Mantice UI integration — Before implementation
+
+- Add an in-session opt-in Browser Audio transport choice to the normal same-origin Mantice UI. Python remains selected by default. Allowlist the five official preset paths and compare their loaded parameters with the recorded snapshots. Use Python for edited or unsupported presets, explicit alternate seeds, and journeys. Keep standard server exports on their current path.
+- Reuse the pilot worklet and reverb graph with the normal monitor, spectrum, Play/Stop, and status controls. Cancel stale asynchronous starts and stop the outgoing route before starting its replacement. Check worklet setup and runtime failure fallback through the real UI.
+- Run the local FastAPI app on dev with `GITHUB_BRANCH=dev`. Test default Python playback, all five browser presets, active preset and engine changes, monitor controls, Stop during startup, and fault recovery. Keep Railway unchanged.
+
+### Mantice UI integration — Results
+
+- Added Settings → Playback engine → Browser Audio to the normal same-origin Mantice UI. Python is selected on each page load. The backend checks the five allowlisted official presets against their reference parameter snapshots, and Browser Audio plays those snapshots with the fixed seeds. Editing synthesis or seed settings, loading an unsupported preset, and starting a journey use Python. WAV exports still use the server render endpoint.
+- Reused the pilot worklet and reverb graph with the normal monitor, spectrum, status, and transport. Browser playback detaches the worklet before closing its context. Stale starts are ignored after another transport action. Browser initialization failures and processor errors fall back to Python and identify the reason in Settings.
+- Chromium against local FastAPI verified default Python streaming, opt-in and engine changes during playback, switching across all five browser presets, mute and unmute, suspend/Resume, unsupported and edited preset fallback, custom seed fallback, injected worklet module and processor failures, and Stop during delayed initialization. Each completed transition left one open audio context. The standalone pilot still played and switched with the shared reverb code. Unknown preset and impulse identifiers returned HTTP 404. The 69 focused Python tests and diff checks passed.
+- The web and static frontend copies remain synchronized on local `dev`. No commit, push, merge, or deploy was made. Next, exercise the integrated UI on physical desktop and mobile devices and finish the ten-minute memory check before considering a Railway dev deployment. Python remains the default.
+
+### Integrated playback baseline — Before verification
+
+- Use the existing local `dev` checkout. Run the integrated transport regressions and a ten-minute Tremor Cartography playback sample in Chromium. Sample browser heap and audio state during playback. Keep physical-device checks separate.
+- Preserve the verified pilot as a commit on `dev`. Check GitHub access for a dev-only push. Railway deployment and billing verification require confirmed dev service access.
+- The 69 focused Python tests and the normal-interface Chromium regression passed on the current checkout. The ten-minute playback sample has started. Commit this verified integration baseline while the playback sample runs against the same code.

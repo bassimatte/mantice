@@ -57,8 +57,9 @@ class LiveControlLatencyTests(unittest.TestCase):
         self.assertIn('"layers": engine.get_peak_meters()', self.server)
 
     def test_mobile_attempts_live_stream_before_segmented_fallback(self):
-        preview_start = self.html.index("async function doPreview(options = {})")
-        preview_body = self.html[preview_start:preview_start + 2600]
+        preview_start = self.html.index("async function doServerPreview(options = {})")
+        preview_end = self.html.index("function stopAudio()", preview_start)
+        preview_body = self.html[preview_start:preview_end]
         self.assertNotIn("if (isMobile()) { return doPreviewSegmented(); }", preview_body)
         self.assertIn("new WebSocket(wsUrl('/ws/preview'))", preview_body)
         self.assertIn("_startMobileStartupTimer(previewSocket)", preview_body)
@@ -90,7 +91,8 @@ class LiveControlLatencyTests(unittest.TestCase):
 
     def test_segmented_fallback_rebuffers_live_edits_safely(self):
         reload_start = self.html.index("function liveReload(crossfadeOverride = null)")
-        reload_body = self.html[reload_start:reload_start + 1900]
+        reload_end = self.html.index("function initKeyboardShortcuts()", reload_start)
+        reload_body = self.html[reload_start:reload_end]
         self.assertIn("if (_segPlaying)", reload_body)
         self.assertIn("doPreviewSegmented({ fallback: true, seed });", reload_body)
         self.assertIn("segmentSession !== _segSession", self.html)

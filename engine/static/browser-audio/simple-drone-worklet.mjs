@@ -1,0 +1,55 @@
+import {
+  createBreathingCathedral, createGlacialPressure, createGrainCloud, createSimpleDrone, createTremorCartography,
+} from "./simple-drone.mjs";
+
+class DronePilotProcessor extends AudioWorkletProcessor {
+  constructor({ processorOptions: { snapshot, initial, volume } }) {
+    super();
+    const createEngine = {
+      "Simple Drone": createSimpleDrone,
+      "Glacial Pressure": createGlacialPressure,
+      "Tremor Cartography": createTremorCartography,
+      "Grain Cloud": createGrainCloud,
+      "Breathing Cathedral": createBreathingCathedral,
+    }[snapshot.synthesis_constructor.preset.meta.name];
+    this.engine = createEngine(snapshot, initial, sampleRate);
+    this.active = true;
+    this.target = volume;
+    this.gain = 0;
+    this.smoothing = 1 - Math.exp(-1 / (0.015 * sampleRate));
+    this.pendingControl = null;
+    this.started = false;
+    this.port.onmessage = ({ data }) => {
+      if (data.type === "dispose") {
+        this.active = false;
+      } else if (data.type === "volume" && Number.isFinite(data.value)) {
+        this.target = Math.max(0, Math.min(1, data.value));
+        this.pendingControl = data.id;
+      }
+    };
+  }
+
+  process(_inputs, outputs) {
+    if (!this.active) return false;
+    const [left, right] = outputs[0];
+    this.engine.render(left, right);
+    if (this.pendingControl !== null) {
+      this.port.postMessage({ type: "volume", id: this.pendingControl });
+      this.pendingControl = null;
+    }
+    let peak = 0;
+    for (let i = 0; i < left.length; i++) {
+      this.gain += (this.target - this.gain) * this.smoothing;
+      left[i] *= this.gain;
+      right[i] *= this.gain;
+      if (!this.started) peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
+    }
+    if (!this.started && peak > 0.0001) {
+      this.started = true;
+      this.port.postMessage({ type: "started" });
+    }
+    return true;
+  }
+}
+
+registerProcessor("mantice-drone-pilot", DronePilotProcessor);
