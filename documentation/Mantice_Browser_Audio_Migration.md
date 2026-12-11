@@ -355,3 +355,13 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 
 - GitHub combined status for `dcd1ac8` reports `mantice-dev - mantice` as `pending` and links to the Railway `mantice-dev` service. I can see the status and target URL, but no Railway control-plane or runtime inspection is available here, so the active deployed SHA, health, `GITHUB_BRANCH`, and cost metrics remain unverified. Production was not touched.
 - Continue local browser coverage and fallback measurement without using shared-preset share, rename, or delete actions. A human/operator must verify the Railway deployment before treating this commit as a deployed dev result.
+
+### Browser coverage and fallback measurement — Before verification
+
+- Against the current local FastAPI dev checkout, exercise Browser Audio start/stop for Simple Drone, Glacial Pressure, Tremor Cartography, Grain Cloud, and Breathing Cathedral. Record the active sample rate, startup success, Python preview WebSocket count, and clean context teardown. Then apply an unsupported `bp` layer filter to Simple Drone and verify that the UI leaves Browser Audio for the Python fallback. Keep this as local evidence; it does not replace physical-device or Railway measurements.
+
+### Browser coverage and fallback measurement — Results
+
+- Chromium started and stopped all five official presets through Browser Audio at the native 44,100 Hz context rate. Each context closed cleanly, no page errors occurred, and no Python preview WebSocket opened during the five supported runs.
+- Applying the unsupported `bp` filter to Simple Drone switched the UI to Python and opened exactly one Python preview WebSocket. This confirms the intentional fallback path; it is a scenario check, not a population fallback rate. Physical-device, browser-matrix, and Railway cost measurements remain open.
+- Next, port the browser standard WAV export path for supported presets while retaining server export for unsupported/edited settings, or continue with the remaining device/browser coverage if an operator can provide those checks.
