@@ -2,6 +2,15 @@ import { initializePilotVoices, initializeWavetablePhases } from "./pilot-seed.m
 import { decodeGrainSamples } from "./granular-pilot.mjs";
 import { prepareGrainState, prepareTremorState } from "./simple-drone.mjs";
 import { decodePilotWavetables } from "./wavetable-pilot.mjs";
+import {
+  renderSimpleDroneWav,
+  renderGlacialPressure,
+  renderTremorCartography,
+  renderGrainCloud,
+  renderBreathingCathedral,
+  encodePilotWav,
+} from "./simple-drone.mjs";
+import { renderConvolvedWav, renderGlacialPressureWav } from "./glacial-pressure.mjs";
 
 const workletUrl = new URL("./simple-drone-worklet.mjs", import.meta.url);
 
@@ -62,6 +71,8 @@ const assetsByPreset = new Map();
 async function loadPresetAssets(presetId) {
   const { snapshot, initial } = await fetchAsset("/api/browser-audio/preset/" + presetId, "json");
   const reverb = snapshot.resolved_export_preset.reverb;
+  let samples = null;
+  let tables = null;
   const [impulse, state] = await Promise.all([
     reverb?.enabled
       ? fetchAsset("/api/browser-audio/impulse/" + reverb.space, "arrayBuffer")
@@ -69,16 +80,17 @@ async function loadPresetAssets(presetId) {
       : null,
     (async () => {
       if (presetId === "grain-cloud") {
-        return prepareGrainState(snapshot, initial, await decodeGrainSamples(snapshot, import.meta.url));
+        samples = await decodeGrainSamples(snapshot, import.meta.url);
+        return prepareGrainState(snapshot, initial, samples);
       }
       if (presetId === "tremor-cartography") {
-        const samples = await decodePilotWavetables(snapshot, import.meta.url);
-        return { ...prepareTremorState(snapshot, initial, samples), originalSamples: samples };
+        tables = await decodePilotWavetables(snapshot, import.meta.url);
+        return { ...prepareTremorState(snapshot, initial, tables), originalSamples: tables };
       }
       return initial;
     })(),
   ]);
-  return { snapshot, initial, state, impulse, reverb };
+  return { snapshot, initial, state, impulse, reverb, samples, tables };
 }
 
 function getAssets(presetId) {
@@ -150,5 +162,30 @@ export async function startBrowserVoice(context, presetId, destination, callback
   } catch (error) {
     stop();
     throw error;
+  }
+}
+
+export async function renderBrowserStandardWav(presetId) {
+  const assets = await getAssets(presetId);
+  const { snapshot, initial, impulse, samples, tables } = assets;
+  if (snapshot.request?.params?.duration !== 30 || initial.sampleRate !== 22050) {
+    throw new Error("Browser standard export requires the fixed 30-second reference snapshot");
+  }
+  switch (presetId) {
+    case "simple-drone":
+      return renderSimpleDroneWav(snapshot, initial);
+    case "glacial-pressure":
+      return renderGlacialPressureWav(snapshot, initial, await fetchAsset("/api/browser-audio/impulse/cathedral", "arrayBuffer"));
+    case "tremor-cartography":
+      return encodePilotWav(renderTremorCartography(snapshot, initial, tables), initial);
+    case "grain-cloud":
+      return encodePilotWav(renderGrainCloud(snapshot, initial, samples), initial);
+    case "breathing-cathedral":
+      return renderConvolvedWav(
+        renderBreathingCathedral(snapshot, initial), snapshot, initial,
+        await fetchAsset("/api/browser-audio/impulse/cathedral", "arrayBuffer"),
+      );
+    default:
+      throw new Error(`Unsupported Browser Audio export preset: ${presetId}`);
   }
 }

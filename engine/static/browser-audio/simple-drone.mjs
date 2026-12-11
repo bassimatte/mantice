@@ -155,7 +155,31 @@ function createToneFilter(control, rate) {
   };
 }
 
-function createLayer(cfg, initial, rate) {
+// Preserve the pre-live-edit filter path for the fixed 22,050 Hz export regressions.
+function createStaticToneFilter(cfg, rate) {
+  const tone = butterworth(cfg.filter_cutoff, rate, 2, cfg.filter_type === "hp");
+  const toneL = cascade(tone);
+  const toneR = cascade(tone);
+  let filterBlock = -1;
+  return (pair, frame) => {
+    if (cfg.filter_type !== "off") {
+      const block = Math.floor(frame / 4096);
+      if (cfg.filter_lfo_depth > 0.001 && block !== filterBlock) {
+        const cycle = cfg.filter_lfo_rate * block * 4096 / rate;
+        const lfo = cfg.filter_lfo_shape === "triangle"
+          ? 1 - 2 * Math.abs(2 * (cycle % 1) - 1)
+          : Math.sin(TAU * cycle);
+        const cutoff = cfg.filter_cutoff * 2 ** (2 * cfg.filter_lfo_depth * lfo);
+        tone[0] = butterworth(cutoff, rate, 2, cfg.filter_type === "hp")[0];
+        filterBlock = block;
+      }
+      pair[0] = Math.fround(toneL(pair[0]));
+      pair[1] = Math.fround(toneR(pair[1]));
+    }
+  };
+}
+
+function createLayer(cfg, initial, rate, enableTone = true) {
   const mono = cfg.type === "subtractive";
   const oscillator = mono
     ? createSubtractiveOscillator(cfg, initial, rate)
@@ -168,7 +192,7 @@ function createLayer(cfg, initial, rate) {
   const chorusR = createChorus(cfg, rate);
   const pair = new Float64Array(2);
   let filterConfig = cfg;
-  let tone = createToneFilter(cfg, rate);
+  let tone = enableTone ? createToneFilter(cfg, rate) : createStaticToneFilter(cfg, rate);
   let incomingTone = null;
   let toneRamp = 0;
   const nextPair = new Float64Array(2);
@@ -241,9 +265,9 @@ function createLayer(cfg, initial, rate) {
   return {
     render,
     setMix(control, immediate) {
-      if (filterConfig.filter_type !== control.filter_type || filterConfig.filter_cutoff !== control.filter_cutoff ||
+      if (enableTone && (filterConfig.filter_type !== control.filter_type || filterConfig.filter_cutoff !== control.filter_cutoff ||
           filterConfig.filter_lfo_rate !== control.filter_lfo_rate || filterConfig.filter_lfo_depth !== control.filter_lfo_depth ||
-          filterConfig.filter_lfo_shape !== control.filter_lfo_shape) {
+          filterConfig.filter_lfo_shape !== control.filter_lfo_shape)) {
         filterConfig = control;
         if (toneRamp > 0 && toneRamp < rampFrames / 2) tone = incomingTone;
         incomingTone = createToneFilter(control, rate);
@@ -311,12 +335,12 @@ function butterworth(cutoff, rate, order, highpass = false) {
   });
 }
 
-export function createSimpleDrone(snapshot, initial, rate = initial.sampleRate) {
+export function createSimpleDrone(snapshot, initial, rate = initial.sampleRate, enableTone = true) {
   const { preset, seed } = snapshot.synthesis_constructor;
   if (preset.meta.name !== "Simple Drone" || seed !== initial.seed || initial.sampleRate !== 22050) {
     throw new Error("This pilot requires the fixed Simple Drone snapshot and initial state");
   }
-  return createPilotEngine(preset, initial, rate);
+  return createPilotEngine(preset, initial, rate, enableTone);
 }
 
 // Map the reference digital sections through the bilinear transform at the
@@ -375,7 +399,7 @@ function createEnvironment(preset, seed, rate) {
   };
 }
 
-function createPilotEngine(preset, initial, rate) {
+function createPilotEngine(preset, initial, rate, enableTone = true) {
   const standardRate = rate === initial.sampleRate;
   const layers = preset.layers.map((cfg, i) => {
     const layer = initial.layers[i];
@@ -385,7 +409,7 @@ function createPilotEngine(preset, initial, rate) {
       bandFilter: standardRate || !bandFilter ? bandFilter : (preset.meta.name === "Simple Drone"
         ? butterworth(140, rate, 4)
         : retuneSections(bandFilter, initial.sampleRate, rate)),
-    }, rate);
+    }, rate, enableTone);
   });
   const masterEq = standardRate
     ? initial.masterEq
@@ -522,20 +546,20 @@ function loudnessGain(left, right, initial) {
 }
 
 export function renderSimpleDroneWav(snapshot, initial) {
-  const channels = renderSaturated(snapshot, initial, createSimpleDrone(snapshot, initial));
+  const channels = renderSaturated(snapshot, initial, createSimpleDrone(snapshot, initial, initial.sampleRate, false));
   return encodePilotWav(channels, initial);
 }
 
-export function createGlacialPressure(snapshot, initial, rate = initial.sampleRate) {
+export function createGlacialPressure(snapshot, initial, rate = initial.sampleRate, enableTone = true) {
   const { preset, seed } = snapshot.synthesis_constructor;
   if (preset.meta.name !== "Glacial Pressure" || seed !== initial.seed || initial.sampleRate !== 22050) {
     throw new Error("This pilot requires the fixed Glacial Pressure snapshot and initial state");
   }
-  return createPilotEngine(preset, initial, rate);
+  return createPilotEngine(preset, initial, rate, enableTone);
 }
 
 export function renderGlacialPressure(snapshot, initial) {
-  return renderSaturated(snapshot, initial, createGlacialPressure(snapshot, initial));
+  return renderSaturated(snapshot, initial, createGlacialPressure(snapshot, initial, initial.sampleRate, false));
 }
 
 export function prepareTremorState(snapshot, initial, tables, rate = initial.sampleRate) {
@@ -547,17 +571,17 @@ export function prepareTremorState(snapshot, initial, tables, rate = initial.sam
   return { ...initial, layers };
 }
 
-export function createTremorCartography(snapshot, initial, rate = initial.sampleRate) {
+export function createTremorCartography(snapshot, initial, rate = initial.sampleRate, enableTone = true) {
   const { preset, seed } = snapshot.synthesis_constructor;
   if (preset.meta.name !== "Tremor Cartography" || seed !== initial.seed || initial.sampleRate !== 22050) {
     throw new Error("This pilot requires the fixed Tremor Cartography snapshot and initial state");
   }
-  return createPilotEngine(preset, initial, rate);
+  return createPilotEngine(preset, initial, rate, enableTone);
 }
 
 export function renderTremorCartography(snapshot, initial, tables) {
   const state = prepareTremorState(snapshot, initial, tables);
-  return renderSaturated(snapshot, state, createTremorCartography(snapshot, state));
+  return renderSaturated(snapshot, state, createTremorCartography(snapshot, state, state.sampleRate, false));
 }
 
 export function prepareGrainState(snapshot, initial, samples) {
@@ -577,7 +601,7 @@ export function prepareGrainState(snapshot, initial, samples) {
   return { ...initial, layers };
 }
 
-export function createGrainCloud(snapshot, initial, rate = initial.sampleRate, live = true) {
+export function createGrainCloud(snapshot, initial, rate = initial.sampleRate, live = true, enableTone = true) {
   const { preset, seed } = snapshot.synthesis_constructor;
   if (preset.meta.name !== "Grain Cloud" || seed !== initial.seed || initial.sampleRate !== 22050) {
     throw new Error("This pilot requires the fixed Grain Cloud snapshot and initial state");
@@ -586,24 +610,24 @@ export function createGrainCloud(snapshot, initial, rate = initial.sampleRate, l
   const layers = initial.layers.map((layer, i) => preset.layers[i].type === "granular"
     ? { ...layer, random, duration: preset.duration, live }
     : layer);
-  return createPilotEngine(preset, { ...initial, layers }, rate);
+  return createPilotEngine(preset, { ...initial, layers }, rate, enableTone);
 }
 
 export function renderGrainCloud(snapshot, initial, samples) {
   const state = prepareGrainState(snapshot, initial, samples);
-  return renderSaturated(snapshot, state, createGrainCloud(snapshot, state, state.sampleRate, false));
+  return renderSaturated(snapshot, state, createGrainCloud(snapshot, state, state.sampleRate, false, false));
 }
 
-export function createBreathingCathedral(snapshot, initial, rate = initial.sampleRate) {
+export function createBreathingCathedral(snapshot, initial, rate = initial.sampleRate, enableTone = true) {
   const { preset, seed } = snapshot.synthesis_constructor;
   if (preset.meta.name !== "Breathing Cathedral" || seed !== initial.seed || initial.sampleRate !== 22050) {
     throw new Error("This pilot requires the fixed Breathing Cathedral snapshot and initial state");
   }
-  return createPilotEngine(preset, initial, rate);
+  return createPilotEngine(preset, initial, rate, enableTone);
 }
 
 export function renderBreathingCathedral(snapshot, initial) {
-  return renderSaturated(snapshot, initial, createBreathingCathedral(snapshot, initial));
+  return renderSaturated(snapshot, initial, createBreathingCathedral(snapshot, initial, initial.sampleRate, false));
 }
 
 function renderSaturated(snapshot, initial, engine) {

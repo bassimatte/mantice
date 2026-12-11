@@ -365,3 +365,39 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 - Chromium started and stopped all five official presets through Browser Audio at the native 44,100 Hz context rate. Each context closed cleanly, no page errors occurred, and no Python preview WebSocket opened during the five supported runs.
 - Applying the unsupported `bp` filter to Simple Drone switched the UI to Python and opened exactly one Python preview WebSocket. This confirms the intentional fallback path; it is a scenario check, not a population fallback rate. Physical-device, browser-matrix, and Railway cost measurements remain open.
 - Next, port the browser standard WAV export path for supported presets while retaining server export for unsupported/edited settings, or continue with the remaining device/browser coverage if an operator can provide those checks.
+
+### Browser standard WAV export — Before implementation
+
+- Add a browser export helper that reuses the validated five-preset renderers and fixed 22,050 Hz snapshots. It will be selected only for an unchanged official pilot preset, standard WAV, 30-second duration, normal-rate export, and the fixed reference seed. All other formats, durations, hires settings, edited presets, custom seeds, and renderer failures will continue through the existing `/api/render` Python path.
+- Keep generated WAVs in browser memory/download only. Validate RIFF/WAVE PCM-16 stereo headers, 22,050 Hz, 661,500 frames, nonzero finite samples, repeatability, and the existing five reference hashes where applicable. Update both synchronized frontend copies and keep the server export endpoint unchanged.
+
+### Browser standard WAV export — Implementation
+
+- Added `renderBrowserStandardWav()` to the shared Browser Audio loader. It reuses the five validated fixed-seed renderers and required impulse/sample assets, then emits the existing 22,050 Hz stereo PCM-16 contract.
+- The normal Download action now selects this path only for an unchanged official pilot preset with standard WAV, 30 seconds, normal rate, and balanced normalization. It validates the RIFF header and exact byte length before downloading. Any other setting or any browser-render failure falls through to the existing Python `/api/render` path. The synchronized static frontend copies were updated; no server endpoint or default playback selection changed.
+
+### Browser standard WAV export — Verification plan
+
+- Run the browser helper for all five fixed-seed presets and inspect the PCM-16/22,050 Hz/30-second contract and repeatability. Separately confirm that changing an editable parameter makes `eligibleBrowserStandardExport()` return false, preserving the existing Python export path. Keep outputs in memory or `/tmp` only.
+
+### Browser standard WAV export — Verification failure and fix
+
+- The first all-preset run passed Simple Drone but failed on the Glacial Pressure impulse with HTTP 404 because the normal FastAPI app exposes impulses through `/api/browser-audio/impulse/{space}`, not the standalone static-preview path. No WAV was accepted from that failed run. Update the shared helper to use the existing API route, then rerun the full five-preset contract check.
+
+### Browser standard WAV export — Regression fix plan
+
+- The corrected five-preset run produced valid headers, but Tremor Cartography and Grain Cloud hashes differ from their established browser regressions after the live tone-control change. Keep tone controls live-only: add an explicit offline-render flag so the fixed export renderers use their pre-tone signal path, while the AudioWorklet continues enabling editable tone controls. Re-run all five hashes before accepting the export path.
+
+### Browser standard WAV export — Duration-gate fix plan
+
+- The export eligibility check compared the UI’s requested 30-second duration against the preset’s stored 60-second duration and rejected an otherwise unchanged official preset. Normalize only `duration` to 30 seconds for the stored export signature, then verify the unchanged preset is eligible and a synthesis edit is rejected.
+
+### Browser standard WAV export — Verification results
+
+- The five browser exports now each produce 2,646,044-byte RIFF/WAVE files: stereo PCM-16, 22,050 Hz, 661,500 frames, and nonzero signal. Each repeated in-browser render is byte-identical. SHA-256 values from the current renderer are: Simple Drone `3fdf4cb6…a6207`, Glacial Pressure `e9b77109…f193`, Tremor Cartography `4ce148e4…867b`, Grain Cloud `45982b77…7bd`, and Breathing Cathedral `4acac139…1a1b`.
+- The comparison tool passed all five against the Python references: loudness, true peak, stereo balance, and exact repeat PCM. Tremor’s loudness delta was 0.871 LUFS and Grain Cloud’s true-peak delta was +0.556 dB, both inside the accepted gates. The current UI gate is true for an unchanged official preset after selecting 30 seconds/WAV and false after a synthesis edit.
+- The browser export remains opt-in at the Download action; Python remains the fallback for edited/custom/unsupported settings, nonstandard durations or formats, hires output, and browser failures. This is local Chromium evidence; physical-device and Railway deployment/cost verification remain open.
+
+### Browser standard WAV export — Commit plan
+
+- Stage only the synchronized frontend files, `playback.mjs`, `simple-drone.mjs`, and this migration log. Re-run the clean diff check, commit on `dev`, and push only `origin/dev`. Do not deploy production; inspect only the resulting dev GitHub status if available.

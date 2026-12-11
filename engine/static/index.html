@@ -4287,7 +4287,7 @@ async function loadPreset(path, el, analyticsOptions = {}) {
   if (!isStreaming) stopAurora();  // don't kill waveform if audio is still playing
   markClean();
   browserPreset = data.browser_audio
-    ? { id: data.browser_audio, path, params: currentParams, signature: browserPresetSignature(collectParams()) }
+    ? { id: data.browser_audio, path, params: currentParams, exportSignature: browserExportSignature(collectParams()), signature: browserPresetSignature(collectParams()) }
     : null;
   undoStack.length = 0;
   redoStack.length = 0;
@@ -8035,6 +8035,29 @@ function eligibleBrowserPreset(params = collectParams()) {
     ['sine', 'triangle', 'square'].includes(filter_lfo_shape)) ? browserPreset : null;
 }
 
+function browserExportSignature(params) {
+  const normalized = JSON.parse(JSON.stringify(params));
+  normalized.duration = 30;
+  return JSON.stringify(normalized);
+}
+
+function eligibleBrowserStandardExport(params = collectParams()) {
+  if (!browserPreset || browserPreset.params !== currentParams || browserPreset.path !== currentPresetPath) return null;
+  if (browserCustomSeed || browserPreset.exportSignature !== browserExportSignature(params)) return null;
+  if (Number($('duration')?.value) !== 30 || $('format')?.value !== 'wav') return null;
+  if ($('hires-toggle')?.dataset.state === '1' || $('normalize-loudness-toggle')?.dataset.state !== '1') return null;
+  return browserPreset;
+}
+
+function isStandardBrowserWav(data) {
+  if (!(data instanceof ArrayBuffer) || data.byteLength !== 44 + 661500 * 4) return false;
+  const view = new DataView(data);
+  return new TextDecoder().decode(new Uint8Array(data, 0, 4)) === 'RIFF' &&
+    new TextDecoder().decode(new Uint8Array(data, 8, 4)) === 'WAVE' &&
+    view.getUint16(22, true) === 2 && view.getUint32(24, true) === 22050 &&
+    view.getUint16(34, true) === 16 && view.getUint32(40, true) === 661500 * 4;
+}
+
 function usePythonFallback(reason, options = {}) {
   $('playback-engine').value = 'python';
   $('playback-engine-note').textContent = reason;
@@ -8546,6 +8569,29 @@ async function doRender() {
 
   // Stop any running preview
   stopAudio();
+
+  const browserExport = eligibleBrowserStandardExport(params);
+  if (browserExport) {
+    try {
+      setStatus('RENDERING IN BROWSER…');
+      const { renderBrowserStandardWav } = await import('/browser-audio/playback.mjs');
+      const wav = await renderBrowserStandardWav(browserExport.id);
+      if (!isStandardBrowserWav(wav)) throw new Error('Browser export did not produce standard PCM-16 WAV');
+      const blob = new Blob([wav], { type: 'audio/wav' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${params.name || 'MANTICE'} browser.wav`;
+      link.click();
+      URL.revokeObjectURL(url);
+      setStatus(`✓ Downloaded browser WAV (${(blob.size / (1024 * 1024)).toFixed(1)} MB)`);
+      trackUsage('render_completed', { format: 'wav', quality: 'standard', duration: 'short', normalized: 'on', engine: 'browser' });
+      return;
+    } catch (error) {
+      console.warn('[browser export] falling back to Python:', error);
+      setStatus('Browser export unavailable — using Python…');
+    }
+  }
 
   const duration = parseFloat($('duration').value);
   const hires = $('hires-toggle').dataset.state === '1';
