@@ -412,3 +412,22 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 
 - Committed the verified export checkpoint as `e33baac` (`Add browser standard WAV export`) and pushed it to GitHub `dev`. GitHub reports the `mantice-dev - mantice` Railway check as `pending` with a Railway target URL. I cannot inspect the Railway deployment or health from this environment, so no deployed SHA or cost claim is made. `main` and production remain unchanged.
 - Next, the operator should verify the pending `mantice-dev` deployment is healthy and contains `e33baac` (or later `dev`), then perform physical desktop/mobile export and playback checks. Keep Python fallback and production defaults unchanged until those checks pass.
+
+### Browser journeys and broader exports — Before implementation
+
+- Add a conservative browser journey path for sequences of unchanged official pilot presets with fixed browser IDs, no loop/ping-pong, and zero morph overlap. Render each step in the browser at its requested hold duration, concatenate and normalize the segments into a standard WAV, and use that WAV for browser journey preview/export. Keep Python as the fallback for edited steps, unsupported presets, loops, morphing, non-WAV formats, and renderer failures. Do not change the default playback engine or production.
+
+### Browser journeys and broader exports — Implementation
+
+- Added `renderBrowserJourneyWav()` to the shared Browser Audio loader. It renders each eligible official step at its hold duration, decodes and concatenates the segments, and emits one normalized stereo PCM-16 WAV at 22,050 Hz. It bounds journeys to 20 steps and ten minutes for browser memory safety.
+- The normal journey preview and WAV render paths now try Browser Audio for unchanged official steps with no loop and no morph overlap. Edited steps, loops/ping-pong, morphing, unsupported formats, and browser failures continue through the existing Python journey endpoints.
+- The synchronized frontend copies were updated; the default playback engine and server journey endpoints are unchanged.
+
+### Browser journeys and broader exports — Verification results
+
+- Direct Chromium rendering of a two-step Simple Drone → Breathing Cathedral journey produced the expected 22,050 Hz stereo PCM-16 concatenated WAV.
+- The normal UI journey-render action downloaded `MANTICE_Browser_Journey.wav` without a server render request. Existing five-preset playback/export regressions remain separate and unchanged. Physical-device journey transitions, loop/morph journeys, and Railway cost evidence remain open.
+
+### Browser journeys and broader exports — Commit plan
+
+- Stage only `engine/static/browser-audio/playback.mjs`, the synchronized `engine/static/index.html` and `docs/index.html`, and this migration log. Re-run the clean diff check, commit on `dev`, and push only `origin/dev`. Do not deploy production or alter the Python journey endpoints.

@@ -189,3 +189,60 @@ export async function renderBrowserStandardWav(presetId) {
       throw new Error(`Unsupported Browser Audio export preset: ${presetId}`);
   }
 }
+
+async function renderBrowserJourneySegment(presetId, duration) {
+  const assets = await getAssets(presetId);
+  const snapshot = {
+    ...assets.snapshot,
+    request: { ...assets.snapshot.request, params: { ...assets.snapshot.request.params, duration } },
+  };
+  const { initial, samples, tables } = assets;
+  switch (presetId) {
+    case "simple-drone":
+      return renderSimpleDroneWav(snapshot, initial);
+    case "glacial-pressure":
+      return renderGlacialPressureWav(snapshot, initial, await fetchAsset("/api/browser-audio/impulse/cathedral", "arrayBuffer"));
+    case "tremor-cartography":
+      return encodePilotWav(renderTremorCartography(snapshot, initial, tables), initial);
+    case "grain-cloud":
+      return encodePilotWav(renderGrainCloud(snapshot, initial, samples), initial);
+    case "breathing-cathedral":
+      return renderConvolvedWav(renderBreathingCathedral(snapshot, initial), snapshot, initial,
+        await fetchAsset("/api/browser-audio/impulse/cathedral", "arrayBuffer"));
+    default:
+      throw new Error(`Unsupported Browser Audio journey preset: ${presetId}`);
+  }
+}
+
+export async function renderBrowserJourneyWav(steps) {
+  if (!Array.isArray(steps) || !steps.length || steps.length > 20) {
+    throw new Error("Browser journey requires 1–20 steps");
+  }
+  const totalSeconds = steps.reduce((sum, step) => sum + Number(step.hold_s || 0), 0);
+  if (!Number.isFinite(totalSeconds) || totalSeconds <= 0 || totalSeconds > 600 ||
+      steps.some(step => !Number.isFinite(Number(step.hold_s)) || Number(step.hold_s) <= 0 || Number(step.morph_s || 0) !== 0)) {
+    throw new Error("Browser journeys require positive holds, no morph overlap, and at most ten minutes");
+  }
+  const leftParts = [];
+  const rightParts = [];
+  let firstInitial = null;
+  for (const step of steps) {
+    const duration = Number(step.hold_s);
+    const wav = await renderBrowserJourneySegment(step.presetId, duration);
+    const decoder = new OfflineAudioContext(2, 1, 22050);
+    const buffer = await decoder.decodeAudioData(wav.slice(0));
+    if (!firstInitial) firstInitial = (await getAssets(step.presetId)).initial;
+    leftParts.push(buffer.getChannelData(0).slice());
+    rightParts.push(buffer.getChannelData(1).slice());
+  }
+  const frames = leftParts.reduce((sum, part) => sum + part.length, 0);
+  const left = new Float32Array(frames);
+  const right = new Float32Array(frames);
+  let offset = 0;
+  for (let i = 0; i < leftParts.length; i++) {
+    left.set(leftParts[i], offset);
+    right.set(rightParts[i], offset);
+    offset += leftParts[i].length;
+  }
+  return encodePilotWav([left, right], firstInitial);
+}
