@@ -431,3 +431,7 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 ### Browser journeys and broader exports — Commit plan
 
 - Stage only `engine/static/browser-audio/playback.mjs`, the synchronized `engine/static/index.html` and `docs/index.html`, and this migration log. Re-run the clean diff check, commit on `dev`, and push only `origin/dev`. Do not deploy production or alter the Python journey endpoints.
+
+### Browser journeys and broader exports — Commit result
+
+- Committed the browser journey implementation as `770f628` (`Add browser journey rendering`) and pushed it to GitHub `dev`. The working tree is clean, `main` and production were untouched, and the Python journey endpoints remain available as fallback. Railway deployment status for this new commit still requires operator verification.
