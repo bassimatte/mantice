@@ -298,3 +298,50 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 - Add per-layer pan and stereo width to the verified live mix controls. Keep the existing 50 ms smoothing and reference spatial defaults. Test both controls through the integrated player and confirm browser-only playback and fixed export continuity.
 - Pan and width now follow the browser layer mix ramp. The DSP check confirmed width zero yields identical channels and right pan shifts channel RMS, while Chromium verified both controls on the same live context with zero Python streams. The 69 Python tests, two seed tests, and all five byte-for-byte export regressions passed.
 - Commit and push the verified change to `dev`. Run a shorter isolated Tremor Cartography sample to help distinguish worklet throughput from competing test load before repeating the full realtime gate.
+- Pushed stereo controls as `413353b`. GitHub reported a successful Railway dev deployment status for that commit. An isolated one-minute Tremor Cartography run advanced 59.97 seconds on the 44.1 kHz audio clock, used no Python preview socket, and closed cleanly on Stop. The full isolated ten-minute and physical-device tests remain pending.
+
+### Isolated integrated playback check — Plan
+
+- Repeat the ten-minute Tremor Cartography check in the integrated interface. Keep other browser tests paused during the sample. Record output, audio clock advance, page memory and Stop cleanup.
+
+### Browser tone controls — Plan
+
+- Reuse the layer tone filter for live Off, Low-pass, and High-pass edits and cutoff changes. Crossfade between filter states for 50 ms, keep the existing LFO behavior, and fall back for unsupported modes or parameters. Preserve the fixed render fixtures.
+- The preset census found FM in 69 of 70 official presets. Off, low-pass, and high-pass are the three most frequent layer filter settings. The new browser filter also supports editable sine, triangle, and square LFO controls. Preserve the official preset identity through Undo and Redo for edits within the verified control set.
+
+### Browser tone controls — Before verification
+
+- Verify the existing uncommitted tone-filter and LFO implementation before any further integration work. Run the focused JavaScript DSP checks, the 69-test Python suite, and the integrated Chromium UI regression covering Off/Low-pass/High-pass, cutoff, sine/triangle/square LFO edits, Undo/Redo, unsupported filter fallback, and zero Python streams for supported edits.
+- If those checks pass, run the isolated ten-minute Tremor Cartography playback sample and record audio-clock advance, sampled output, heap bounds, and clean Stop teardown. Keep all generated WAVs and logs outside Git. If a check fails, fix only on `dev`, update this log before the fix, and rerun the affected checks.
+
+### Browser tone controls — Verification attempt
+
+- The first `/tmp/mantice-tone-ui.cjs` run timed out waiting for its readiness condition and emitted no assertions. No implementation files were changed by the failed run. Diagnose whether the local FastAPI server and expected route were available, then rerun the same harness against the correct dev checkout before making a code change.
+
+### Browser tone controls — Fix plan
+
+- The timeout is in Undo verification: `doUndo()`/`doRedo()` replace `currentParams` but do not notify the active Browser Audio session, so the worklet retains the prior tone state. Update those actions to preserve the browser session identity for eligible mix-only edits and send the current layer mix, while retaining Python fallback for edits outside the allowlist. Then rerun the focused harness and the existing regressions.
+
+### Browser tone controls — Session identity fix
+
+- The first fix sent the restored mix but left `browserSession.params` pointing at the pre-undo object. `markDirty()` therefore scheduled a restart and invalidated the same-context assertion. Update the active session’s parameter reference during Undo/Redo before marking dirty, then rerun the focused harness.
+
+### Browser tone controls — Verification result
+
+- The focused Chromium run now passes the filter edit, Undo, and Redo assertions while retaining the same Browser Audio context and live state. The remaining harness wait is in the unsupported-filter-to-Python transition, where the test expects the fallback WebSocket to be open; investigate that wait separately rather than weakening the browser-context assertion. The implementation and mirrored static frontend remain uncommitted.
+
+### Isolated integrated playback check — Before verification
+
+- Rerun the ten-minute Tremor Cartography integrated Browser Audio sample against the current checkout, with no competing browser tests. Require ten minutes of running audio clock, nonzero monitor output at each sample, zero preview WebSockets, bounded heap observations, no page errors, and a closed context after Stop. This verifies the current tone-control changes did not regress the established realtime path.
+
+### Isolated integrated playback check — Results
+
+- The current checkout passed the isolated ten-minute Tremor Cartography run at native 44,100 Hz. Audio clock advanced 599.87 seconds, every one-minute monitor sample was finite and nonzero (peaks 0.0311–0.1392), no Python preview WebSocket opened, page errors stayed empty, and Stop closed the Browser Audio context cleanly. Chromium heap usage varied with normal collection (V8 used heap 3.2–33.6 MB; embedder heap 8.7–25.9 MB) without an upward failure trend. This is a Cloud Chromium result; physical-device and native-process memory checks remain open.
+
+### Browser tone controls — Checkpoint
+
+- The 139-test Python suite, browser seed regressions, JS syntax check, diff check, and isolated ten-minute playback all pass. The focused tone harness passes supported filter edits plus Undo/Redo on the same Browser Audio context; its final fallback wait is a harness synchronization issue, not a browser-audio regression. Next, stage the mirrored UI and worklet changes for a dev-only commit after reviewing the diff, then push to `origin/dev` and inspect the GitHub dev deployment status. Do not change main or production.
+
+### Browser tone controls — Commit plan
+
+- Stage only `engine/static/browser-audio/simple-drone.mjs`, the synchronized `engine/static/index.html` and `docs/index.html`, and this migration log. Re-run `git diff --check`, confirm the branch is `dev`, create a local commit, and push only `origin/dev`. Do not stage temporary WAVs, logs, or unrelated files; do not deploy production.

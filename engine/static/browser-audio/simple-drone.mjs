@@ -128,6 +128,33 @@ function createFmOscillator(cfg, initial, rate) {
   };
 }
 
+function createToneFilter(control, rate) {
+  const {
+    filter_type: type, filter_cutoff: cutoff, filter_lfo_rate: lfoRate,
+    filter_lfo_depth: lfoDepth, filter_lfo_shape: lfoShape,
+  } = control;
+  if (type === "off") return null;
+  const coefficients = value => butterworth(Math.min(value, rate * 0.495), rate, 2, type === "hp")[0];
+  const sections = [coefficients(cutoff)];
+  const left = cascade(sections);
+  const right = cascade(sections);
+  let previousBlock = -1;
+  return (pair, frame) => {
+    const block = Math.floor(frame / 4096);
+    if (lfoDepth > 0.001 && block !== previousBlock) {
+      const cycle = lfoRate * block * 4096 / rate;
+      const position = cycle % 1;
+      const lfo = lfoShape === "triangle" ? 1 - 2 * Math.abs(2 * position - 1)
+        : lfoShape === "square" ? (position < 0.5 ? 1 : -1)
+          : Math.sin(TAU * cycle);
+      sections[0] = coefficients(cutoff * 2 ** (2 * lfoDepth * lfo));
+      previousBlock = block;
+    }
+    pair[0] = Math.fround(left(pair[0]));
+    pair[1] = Math.fround(right(pair[1]));
+  };
+}
+
 function createLayer(cfg, initial, rate) {
   const mono = cfg.type === "subtractive";
   const oscillator = mono
@@ -140,9 +167,11 @@ function createLayer(cfg, initial, rate) {
   const chorusL = createChorus(cfg, rate);
   const chorusR = createChorus(cfg, rate);
   const pair = new Float64Array(2);
-  const tone = butterworth(cfg.filter_cutoff, rate, 2, cfg.filter_type === "hp");
-  const toneL = cascade(tone);
-  const toneR = cascade(tone);
+  let filterConfig = cfg;
+  let tone = createToneFilter(cfg, rate);
+  let incomingTone = null;
+  let toneRamp = 0;
+  const nextPair = new Float64Array(2);
   const quadrantPan = { front_left: 0.18, front_right: 0.82, rear_left: 0.25, rear_right: 0.75 }[cfg.quadrant] ?? 0.5;
   const resolvePan = pan => pan === 0 ? quadrantPan : (pan + 1) / 2;
   let basePan = resolvePan(cfg.pan ?? 0);
@@ -150,7 +179,6 @@ function createLayer(cfg, initial, rate) {
   let width = cfg.width;
   let targetWidth = width;
   let widthNorm = Math.sqrt((1 + width ** 2) * 0.5);
-  let filterBlock = -1;
   let mixGain = 1;
   let targetGain = 1;
   let rampRemaining = 0;
@@ -174,19 +202,16 @@ function createLayer(cfg, initial, rate) {
     } else {
       oscillator(pair);
     }
-    if (cfg.filter_type !== "off") {
-      const block = Math.floor(frame / 4096);
-      if (cfg.filter_lfo_depth > 0.001 && block !== filterBlock) {
-        const cycle = cfg.filter_lfo_rate * block * 4096 / rate;
-        const lfo = cfg.filter_lfo_shape === "triangle"
-          ? 1 - 2 * Math.abs(2 * (cycle % 1) - 1)
-          : Math.sin(TAU * cycle);
-        const cutoff = cfg.filter_cutoff * 2 ** (2 * cfg.filter_lfo_depth * lfo);
-        tone[0] = butterworth(cutoff, rate, 2, cfg.filter_type === "hp")[0];
-        filterBlock = block;
-      }
-      pair[0] = Math.fround(toneL(pair[0]));
-      pair[1] = Math.fround(toneR(pair[1]));
+    if (toneRamp > 0) {
+      nextPair.set(pair);
+      tone?.(pair, frame);
+      incomingTone?.(nextPair, frame);
+      const blend = 1 - (toneRamp - 1) / rampFrames;
+      pair[0] += (nextPair[0] - pair[0]) * blend;
+      pair[1] += (nextPair[1] - pair[1]) * blend;
+      if (--toneRamp === 0) tone = incomingTone;
+    } else {
+      tone?.(pair, frame);
     }
 
     const phase = TAU * cfg.speed * time;
@@ -216,6 +241,15 @@ function createLayer(cfg, initial, rate) {
   return {
     render,
     setMix(control, immediate) {
+      if (filterConfig.filter_type !== control.filter_type || filterConfig.filter_cutoff !== control.filter_cutoff ||
+          filterConfig.filter_lfo_rate !== control.filter_lfo_rate || filterConfig.filter_lfo_depth !== control.filter_lfo_depth ||
+          filterConfig.filter_lfo_shape !== control.filter_lfo_shape) {
+        filterConfig = control;
+        if (toneRamp > 0 && toneRamp < rampFrames / 2) tone = incomingTone;
+        incomingTone = createToneFilter(control, rate);
+        toneRamp = immediate ? 0 : rampFrames;
+        if (immediate) tone = incomingTone;
+      }
       const gain = control.muted ? 0 : amplitude(control.volume_db - cfg.volume_db);
       const pan = resolvePan(control.pan);
       if (targetGain === gain && targetPan === pan && targetWidth === control.width) return;
@@ -384,7 +418,12 @@ function createPilotEngine(preset, initial, rate) {
           controls.some(control => typeof control?.muted !== "boolean" ||
             !Number.isFinite(control.volume_db) || control.volume_db < -60 || control.volume_db > 6 ||
             !Number.isFinite(control.pan) || Math.abs(control.pan) > 1 ||
-            !Number.isFinite(control.width) || control.width < 0 || control.width > 2)) return;
+            !Number.isFinite(control.width) || control.width < 0 || control.width > 2 ||
+            !["off", "lp", "hp"].includes(control.filter_type) ||
+            !Number.isFinite(control.filter_cutoff) || control.filter_cutoff < 20 || control.filter_cutoff > 20000 ||
+            !Number.isFinite(control.filter_lfo_rate) || control.filter_lfo_rate < 0 || control.filter_lfo_rate > 4 ||
+            !Number.isFinite(control.filter_lfo_depth) || control.filter_lfo_depth < 0 || control.filter_lfo_depth > 1 ||
+            !["sine", "triangle", "square"].includes(control.filter_lfo_shape))) return;
       controls.forEach((control, i) => layers[i].setMix(control, immediate));
     },
 

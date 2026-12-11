@@ -5582,7 +5582,7 @@ function showLayerParams(layer) {
     if (!el) return;
     const isSelect = el.tagName === 'SELECT';
     const evtName = isSelect ? 'change' : 'input';
-    if (!isSelect) el.addEventListener('mousedown', () => pushUndo());
+    el.addEventListener('mousedown', () => pushUndo());
     el.addEventListener(evtName, () => {
       const v = isSelect ? el.value : parseFloat(el.value);
       currentParams.layers[activeLayerIdx][field] = v;
@@ -7484,20 +7484,36 @@ function doUndo() {
   if (undoStack.length === 0) return;
   redoStack.push(JSON.stringify(currentParams));
   const prev = JSON.parse(undoStack.pop());
+  const activeBrowser = browserSession && browserPreset?.params === currentParams;
+  if (activeBrowser) browserPreset.params = prev;
   currentParams = prev;
+  if (activeBrowser) browserSession.params = currentParams;
   applyParamsToUI(currentParams);
   setStatus('UNDO');
   markDirty();
+  if (activeBrowser) {
+    const eligible = eligibleBrowserPreset(currentParams);
+    if (eligible) browserSession.voice?.setMix(browserLayerMix(currentParams));
+    else usePythonFallback('Edited settings use Python playback.');
+  }
 }
 
 function doRedo() {
   if (redoStack.length === 0) return;
   undoStack.push(JSON.stringify(currentParams));
   const next = JSON.parse(redoStack.pop());
+  const activeBrowser = browserSession && browserPreset?.params === currentParams;
+  if (activeBrowser) browserPreset.params = next;
   currentParams = next;
+  if (activeBrowser) browserSession.params = currentParams;
   applyParamsToUI(currentParams);
   setStatus('REDO');
   markDirty();
+  if (activeBrowser) {
+    const eligible = eligibleBrowserPreset(currentParams);
+    if (eligible) browserSession.voice?.setMix(browserLayerMix(currentParams));
+    else usePythonFallback('Edited settings use Python playback.');
+  }
 }
 
 // ── Dirty Indicator ──────────────────────────────────────────────────────────
@@ -7984,12 +8000,20 @@ function browserLayerMix(params) {
     volume_db: Number(layer.volume_db ?? 0),
     pan: Number(layer.pan ?? 0),
     width: Number(layer.width ?? 1),
+    filter_type: layer.filter_type ?? 'off',
+    filter_cutoff: Number(layer.filter_cutoff ?? 2000),
+    filter_lfo_rate: Number(layer.filter_lfo_rate ?? 0.1),
+    filter_lfo_depth: Number(layer.filter_lfo_depth ?? 0),
+    filter_lfo_shape: layer.filter_lfo_shape ?? 'sine',
   }));
 }
 
 function browserPresetSignature(params) {
   if (!params) return null;
-  const layers = params.layers.map(({ muted, volume_db, pan, width, ...layer }) => layer);
+  const layers = params.layers.map(({
+    muted, volume_db, pan, width, filter_type, filter_cutoff,
+    filter_lfo_rate, filter_lfo_depth, filter_lfo_shape, ...layer
+  }) => layer);
   return JSON.stringify({ ...params, layers });
 }
 
@@ -7998,10 +8022,17 @@ function eligibleBrowserPreset(params = collectParams()) {
     return null;
   }
   if (browserPreset.signature !== browserPresetSignature(params)) return null;
-  return browserLayerMix(params).every(({ volume_db, pan, width }) =>
+  return browserLayerMix(params).every(({
+    volume_db, pan, width, filter_type, filter_cutoff, filter_lfo_rate, filter_lfo_depth, filter_lfo_shape,
+  }) =>
     Number.isFinite(volume_db) && volume_db >= -60 && volume_db <= 6 &&
     Number.isFinite(pan) && Math.abs(pan) <= 1 &&
-    Number.isFinite(width) && width >= 0 && width <= 2) ? browserPreset : null;
+    Number.isFinite(width) && width >= 0 && width <= 2 &&
+    ['off', 'lp', 'hp'].includes(filter_type) &&
+    Number.isFinite(filter_cutoff) && filter_cutoff >= 20 && filter_cutoff <= 20000 &&
+    Number.isFinite(filter_lfo_rate) && filter_lfo_rate >= 0 && filter_lfo_rate <= 4 &&
+    Number.isFinite(filter_lfo_depth) && filter_lfo_depth >= 0 && filter_lfo_depth <= 1 &&
+    ['sine', 'triangle', 'square'].includes(filter_lfo_shape)) ? browserPreset : null;
 }
 
 function usePythonFallback(reason, options = {}) {
