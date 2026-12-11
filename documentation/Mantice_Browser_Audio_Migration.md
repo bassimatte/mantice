@@ -345,3 +345,8 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 ### Browser tone controls — Commit plan
 
 - Stage only `engine/static/browser-audio/simple-drone.mjs`, the synchronized `engine/static/index.html` and `docs/index.html`, and this migration log. Re-run `git diff --check`, confirm the branch is `dev`, create a local commit, and push only `origin/dev`. Do not stage temporary WAVs, logs, or unrelated files; do not deploy production.
+
+### Browser tone controls — Commit result
+
+- Staged exactly the four intended files after a clean diff check, committed them on local `dev` as `2221ad5` (`Expand browser tone controls`), and pushed `dev` to GitHub successfully. The remote `dev` branch now contains the tone filter, editable LFO shape controls, and in-place Browser Audio Undo/Redo handling. No WAVs or logs were committed, and `main`/production were untouched.
+- Next, verify the remote/dev deployment status if a GitHub or Railway status surface is available. If no control-plane access is available, leave deployment and Railway cost evidence explicitly unverified and continue with the next browser coverage task locally.
