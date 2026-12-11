@@ -350,3 +350,8 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 
 - Staged exactly the four intended files after a clean diff check, committed them on local `dev` as `2221ad5` (`Expand browser tone controls`), and pushed `dev` to GitHub successfully. The remote `dev` branch now contains the tone filter, editable LFO shape controls, and in-place Browser Audio Undo/Redo handling. No WAVs or logs were committed, and `main`/production were untouched.
 - Next, verify the remote/dev deployment status if a GitHub or Railway status surface is available. If no control-plane access is available, leave deployment and Railway cost evidence explicitly unverified and continue with the next browser coverage task locally.
+
+### Dev deployment status — 2026-12-11
+
+- GitHub combined status for `dcd1ac8` reports `mantice-dev - mantice` as `pending` and links to the Railway `mantice-dev` service. I can see the status and target URL, but no Railway control-plane or runtime inspection is available here, so the active deployed SHA, health, `GITHUB_BRANCH`, and cost metrics remain unverified. Production was not touched.
+- Continue local browser coverage and fallback measurement without using shared-preset share, rename, or delete actions. A human/operator must verify the Railway deployment before treating this commit as a deployed dev result.
