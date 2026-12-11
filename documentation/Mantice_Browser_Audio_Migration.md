@@ -401,3 +401,8 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 ### Browser standard WAV export — Commit plan
 
 - Stage only the synchronized frontend files, `playback.mjs`, `simple-drone.mjs`, and this migration log. Re-run the clean diff check, commit on `dev`, and push only `origin/dev`. Do not deploy production; inspect only the resulting dev GitHub status if available.
+
+### Browser standard WAV export — Commit result
+
+- Committed the verified export checkpoint as `e33baac` (`Add browser standard WAV export`) and pushed it to GitHub `dev`. GitHub reports the `mantice-dev - mantice` Railway check as `pending` with a Railway target URL. I cannot inspect the Railway deployment or health from this environment, so no deployed SHA or cost claim is made. `main` and production remain unchanged.
+- Next, the operator should verify the pending `mantice-dev` deployment is healthy and contains `e33baac` (or later `dev`), then perform physical desktop/mobile export and playback checks. Keep Python fallback and production defaults unchanged until those checks pass.
