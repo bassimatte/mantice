@@ -398,6 +398,12 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 - The comparison tool passed all five against the Python references: loudness, true peak, stereo balance, and exact repeat PCM. Tremor’s loudness delta was 0.871 LUFS and Grain Cloud’s true-peak delta was +0.556 dB, both inside the accepted gates. The current UI gate is true for an unchanged official preset after selecting 30 seconds/WAV and false after a synthesis edit.
 - The browser export remains opt-in at the Download action; Python remains the fallback for edited/custom/unsupported settings, nonstandard durations or formats, hires output, and browser failures. This is local Chromium evidence; physical-device and Railway deployment/cost verification remain open.
 
+### Independent Chromium verification — 2026-12-11
+
+- Against the local checkout at `c4d2ebf`, an independent Chromium run started and stopped Simple Drone, Glacial Pressure, Tremor Cartography, Grain Cloud, and Breathing Cathedral at 44,100 Hz. Each context closed cleanly; the five supported runs opened zero Python preview WebSockets.
+- The same run applied an unsupported `bp` filter and observed the expected Python fallback with exactly one preview WebSocket. The browser export helper produced five nonzero 2,646,044-byte stereo PCM-16 WAVs at 22,050 Hz; each was repeatable. The export eligibility gate was true for an unchanged 30-second official preset and false after a synthesis edit.
+- This verifies the current local dev build in Chromium. It does not independently verify the Railway-hosted deployment, physical speakers, mobile background behavior, or Railway resource cost.
+
 ### Browser standard WAV export — Commit plan
 
 - Stage only the synchronized frontend files, `playback.mjs`, `simple-drone.mjs`, and this migration log. Re-run the clean diff check, commit on `dev`, and push only `origin/dev`. Do not deploy production; inspect only the resulting dev GitHub status if available.
