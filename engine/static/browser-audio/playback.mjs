@@ -1,3 +1,4 @@
+import { prepareCatalog } from "./catalog.mjs";
 import { initializePilotVoices, initializeWavetablePhases } from "./pilot-seed.mjs";
 import { decodeGrainSamples } from "./granular-pilot.mjs";
 import { prepareGrainState, prepareTremorState } from "./simple-drone.mjs";
@@ -43,7 +44,7 @@ export async function matchImpulseRate(context, impulse) {
   return render.startRendering();
 }
 
-export function connectVoice(context, node, output, impulse, reverb, wetRmsGain) {
+export function connectVoice(context, node, output, impulse, reverb, wetRmsGain, curve, duration) {
   if (!impulse) {
     node.connect(output);
     return [];
@@ -52,12 +53,31 @@ export function connectVoice(context, node, output, impulse, reverb, wetRmsGain)
   const wet = context.createGain();
   const convolver = context.createConvolver();
   dry.gain.value = 1 - reverb.mix;
-  wet.gain.value = reverb.mix * wetRmsGain;
+  const wetScale = wetRmsGain ?? 0.04;
+  wet.gain.value = reverb.mix * wetScale;
+  if (curve) {
+    const start = context.currentTime;
+    dry.gain.setValueCurveAtTime(curve.map(mix => 1 - mix), start, duration);
+    wet.gain.setValueCurveAtTime(curve.map(mix => mix * wetScale), start, duration);
+  }
   convolver.normalize = false;
   convolver.buffer = impulse;
   node.connect(dry).connect(output);
-  node.connect(convolver).connect(wet).connect(output);
-  return [dry, wet, convolver];
+  const effects = [dry, wet, convolver];
+  if (wetRmsGain == null && (reverb.pre_delay_ms || reverb.modulation_depth)) {
+    const delay = context.createDelay();
+    const depth = context.createGain();
+    const oscillator = context.createOscillator();
+    depth.gain.value = reverb.modulation_depth * 0.003;
+    delay.delayTime.value = reverb.pre_delay_ms / 1000 + depth.gain.value;
+    oscillator.frequency.value = 0.2;
+    oscillator.connect(depth).connect(delay.delayTime);
+    oscillator.start();
+    node.connect(delay).connect(convolver);
+    effects.push(delay, depth, oscillator);
+  } else node.connect(convolver);
+  convolver.connect(wet).connect(output);
+  return effects;
 }
 
 async function fetchAsset(url, format) {
@@ -103,12 +123,16 @@ function getAssets(presetId) {
   return assetsByPreset.get(presetId);
 }
 
-export async function startBrowserVoice(context, presetId, destination, callbacks, requestedSeed) {
+export async function startBrowserVoice(context, presetId, destination, callbacks, requestedSeed, config) {
   const [assets] = await Promise.all([
-    getAssets(presetId),
+    config ? prepareCatalog(config, requestedSeed ?? config.preset.seed ?? 42, context.sampleRate)
+      : getAssets(presetId),
     context.audioWorklet.addModule(workletUrl),
   ]);
   if (!callbacks.active()) return null;
+  if (config && assets.reverb?.enabled) {
+    assets.impulseWav = await fetchAsset("/api/browser-audio/impulse/" + assets.reverb.space, "arrayBuffer");
+  }
   const { initial, state, impulseWav, reverb } = assets;
   // decodeAudioData detaches its input. Keep the original for offline resampling.
   if (impulseWav && !assets.impulse) {
@@ -150,14 +174,15 @@ export async function startBrowserVoice(context, presetId, destination, callback
     node.port.postMessage({ type: "dispose" });
     node.port.close();
     node.disconnect();
-    for (const effect of nodes) effect.disconnect();
+    for (const effect of nodes) { effect.stop?.(); effect.disconnect(); }
   }
   node.port.onmessage = ({ data }) => {
     if (data.type === "started") callbacks.started();
   };
   node.addEventListener("processorerror", callbacks.failed, { once: true });
   try {
-    nodes = connectVoice(context, node, destination, decoded, reverb, state.liveReverbRmsGain);
+    nodes = connectVoice(context, node, destination, decoded, reverb, state.liveReverbRmsGain,
+      state.curves?.reverb_mix, config?.preset.duration);
     return {
       stop,
       seed: processorState.seed,

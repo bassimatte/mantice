@@ -68,9 +68,8 @@ export async function decodeGrainSamples(snapshot, baseUrl) {
     const response = await fetch(url);
     if (!response.ok) throw new Error(`Could not load ${url.pathname} (HTTP ${response.status})`);
     const audio = await decoder.decodeAudioData(await response.arrayBuffer());
-    if (audio.numberOfChannels !== 2) throw new Error("Expected a stereo Grain Cloud source");
     const left = audio.getChannelData(0);
-    const right = audio.getChannelData(1);
+    const right = audio.numberOfChannels === 1 ? left : audio.getChannelData(1);
     const mono = left.map((sample, index) => (sample + right[index]) / 2);
     const output = new Float32Array(Math.ceil(mono.length * up / down));
     for (let frame = 0; frame < output.length; frame++) {
@@ -100,7 +99,24 @@ function grainPosition(cfg, progress) {
 export function createGranularOscillator(cfg, initial, rate) {
   const { source, sourceRate, random, pitchRatio, duration, live } = initial;
   const originalLength = Math.max(64, Math.min(Math.floor(cfg.grain_size * sourceRate / 1000), source.length - 1));
-  const scatter = Math.floor(cfg.scatter * source.length * 0.5);
+  const energetic = initial.catalog && cfg.pitch_mode === "energetic";
+  const scatter = Math.floor(cfg.scatter * (energetic ? 2 * originalLength : source.length * 0.5));
+  let walk = cfg.position;
+  const transients = [];
+  if (energetic) {
+    const flux = [];
+    let last = 0, peak = 0;
+    for (let i = 0; i + 512 <= source.length; i += 256) {
+      let energy = 0;
+      for (let k = i; k < i + 512; k++) energy += source[k] ** 2;
+      flux.push(energy - last);
+      peak = Math.max(peak, energy - last);
+      last = energy;
+    }
+    for (let i = 1; i < flux.length - 1; i++) {
+      if (flux[i] > peak / 4 && flux[i] > flux[i - 1] && flux[i] >= flux[i + 1]) transients.push(i * 256);
+    }
+  }
   const interval = rate / cfg.density;
   const active = [];
   let frame = 0;
@@ -111,11 +127,21 @@ export function createGranularOscillator(cfg, initial, rate) {
   }
 
   function spawn(position) {
-    const center = Math.floor(position * source.length);
+    if (initial.catalog && cfg.position_mode === "random") {
+      walk = Math.max(0.05, Math.min(0.95, walk + random.normal() * cfg.position_chaos * 0.04));
+      position = walk;
+    }
+    let center = Math.floor(position * source.length);
+    let distance = sourceRate * 0.05;
+    const target = center;
+    for (const onset of transients) {
+      const delta = Math.abs(onset - target);
+      if (delta < distance) { center = onset; distance = delta; }
+    }
     const offset = Math.max(0, Math.min(source.length - originalLength,
       center + Math.trunc(-scatter + 2 * scatter * random.uniform())));
     const ratio = pitchRatio * 2 ** (random.normal() * cfg.pitch_spread / 12);
-    const sourceLength = Math.abs(ratio - 1) > 0.001
+    const sourceLength = !(initial.catalog && cfg.pitch_mode === "stretch") && Math.abs(ratio - 1) > 0.001
       ? Math.max(10, Math.floor(originalLength / ratio)) : originalLength;
     const length = Math.max(2, Math.floor(sourceLength * rate / sourceRate));
     const gain = 0.6 + 0.4 * random.uniform();

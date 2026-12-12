@@ -59,7 +59,13 @@ function polyblepSaw(phase, step) {
 }
 
 function createSubtractiveOscillator(cfg, initial, rate) {
-  // Glacial Pressure's subtractive layer uses a pair of detuned saws per voice.
+  const wave = !initial.catalog ? polyblepSaw : cfg.waveform === "triangle"
+    ? phase => 4 * Math.abs(2 * phase - Math.floor(2 * phase + 0.5)) - 1
+    : cfg.waveform === "square"
+      ? (phase, step) => polyblepSaw((phase + 0.5) % 1, step) - polyblepSaw(phase, step)
+      : polyblepSaw;
+  const baseDetune = cfg.detune_cents;
+  const sub = initial.voices.reduce((sum, voice) => sum + voice.amplitude, 0) / initial.voices.length;
   const voices = initial.voices.map(voice => ({
     ...voice,
     phase1: voice.phase1 / TAU,
@@ -70,18 +76,20 @@ function createSubtractiveOscillator(cfg, initial, rate) {
   const gain = amplitude(cfg.volume_db);
   return (time) => {
     let output = 0;
+    const detune = 2 ** ((cfg.detune_cents - baseDetune) / 1200);
     for (const voice of voices) {
       // The reference repeats the last drift-LFO sample at each export block boundary.
       const block = rate === 22050 ? Math.floor(Math.round(time * rate) / 4096) : 0;
       const drift = 1 + cfg.drift * Math.sin(
         voice.driftPhase + TAU * voice.driftRate * (time - block / rate),
       );
-      voice.phase1 = (voice.phase1 + voice.step1 * drift) % 1;
-      voice.phase2 = (voice.phase2 + voice.step2 * drift) % 1;
+      voice.phase1 = (voice.phase1 + voice.step1 * drift * detune) % 1;
+      voice.phase2 = (voice.phase2 + voice.step2 * drift / detune) % 1;
       output += voice.amplitude * 0.5 * (
-        polyblepSaw(voice.phase1, voice.step1) + polyblepSaw(voice.phase2, voice.step2)
+        wave(voice.phase1, voice.step1) + wave(voice.phase2, voice.step2)
       );
     }
+    if (initial.catalog) output = output * (1 - cfg.sub_mix) + sub * cfg.sub_mix * Math.sin((voices[0].subPhase ?? 0) + Math.PI * cfg.root * (time + 1 / rate));
     return output * gain;
   };
 }
@@ -98,7 +106,10 @@ function createFmOscillator(cfg, initial, rate) {
     right: voice.amplitude * voice.blendWeight * Math.sin(voice.panAngle),
   }));
   const partials = Array.from({ length: cfg.harmonics }, (_, i) => cfg.harmonic_decay ** i);
-  const gain = amplitude(cfg.volume_db) / partials.reduce((sum, weight) => sum + weight, 0);
+  const weightSum = partials.reduce((sum, weight) => sum + weight, 0);
+  const gain = amplitude(cfg.volume_db) / weightSum;
+  const noiseGain = cfg.noise_amount * weightSum * voices.reduce((sum, v) => sum + v.amplitude, 0) / voices.length;
+  let noise = 0;
   const filterL = cascade(initial.bandFilter);
   const filterR = cascade(initial.bandFilter);
   return (pair) => {
@@ -123,31 +134,63 @@ function createFmOscillator(cfg, initial, rate) {
       left += signal * voice.left;
       right += signal * voice.right;
     }
+    if (initial.catalog && cfg.noise_amount) {
+      const white = initial.random.normal();
+      noise = cfg.noise_color === "pink" ? 0.94 * noise + 0.06 * white
+        : cfg.noise_color === "brown" ? 0.998 * noise + 0.02 * white : white;
+      const scale = cfg.noise_color === "pink" ? 5.68 : cfg.noise_color === "brown" ? 3.16 : 1;
+      const sample = noise * scale * noiseGain;
+      left = left * (1 - cfg.noise_amount) + sample;
+      right = right * (1 - cfg.noise_amount) + sample;
+    }
     pair[0] = filterL(left) * gain;
     pair[1] = filterR(right) * gain;
   };
 }
 
-function createToneFilter(control, rate) {
+function createToneFilter(control, rate, initial) {
+  if (initial?.formants) {
+    const banks = [0, 1].map(() => initial.formants.map(bank => cascade(bank)));
+    const wet = Math.min(1, control.filter_resonance / 8);
+    return pair => {
+      for (let i = 0; i < 2; i++) {
+        let sum = 0;
+        for (const filter of banks[i]) sum += filter(pair[i]);
+        pair[i] += wet * (sum / banks[i].length - pair[i]);
+      }
+    };
+  }
+  if (control.filter_type === "comb") {
+    const length = Math.max(1, Math.round(rate / control.filter_cutoff));
+    const buffers = [new Float32Array(length), new Float32Array(length)];
+    const feedback = 0.97 * Math.min(1, control.filter_resonance / 8);
+    return (pair, frame) => {
+      const slot = frame % length;
+      for (let i = 0; i < 2; i++) buffers[i][slot] = pair[i] += feedback * buffers[i][slot];
+    };
+  }
   const {
-    filter_type: type, filter_cutoff: cutoff, filter_lfo_rate: lfoRate,
+    filter_type: type, filter_cutoff: cutoff,
     filter_lfo_depth: lfoDepth, filter_lfo_shape: lfoShape,
   } = control;
   if (type === "off") return null;
   const coefficients = value => butterworth(Math.min(value, rate * 0.495), rate, 2, type === "hp")[0];
-  const sections = [coefficients(cutoff)];
+  const band = type === "bp";
+  const sections = band ? [butterworth(0.7 * cutoff, rate, 2, true)[0], coefficients(1.4 * cutoff)] : [coefficients(cutoff)];
   const left = cascade(sections);
   const right = cascade(sections);
   let previousBlock = -1;
   return (pair, frame) => {
     const block = Math.floor(frame / 4096);
-    if (lfoDepth > 0.001 && block !== previousBlock) {
-      const cycle = lfoRate * block * 4096 / rate;
+    if ((lfoDepth > 0.001 || initial?.catalog) && block !== previousBlock) {
+      const cycle = control.filter_lfo_rate * block * 4096 / rate;
       const position = cycle % 1;
       const lfo = lfoShape === "triangle" ? 1 - 2 * Math.abs(2 * position - 1)
         : lfoShape === "square" ? (position < 0.5 ? 1 : -1)
           : Math.sin(TAU * cycle);
-      sections[0] = coefficients(cutoff * 2 ** (2 * lfoDepth * lfo));
+      const fc = Math.min(rate * 0.495, control.filter_cutoff * 2 ** (2 * lfoDepth * lfo));
+      sections[0] = band ? butterworth(0.7 * fc, rate, 2, true)[0] : coefficients(fc);
+      if (band) sections[1] = coefficients(1.4 * fc);
       previousBlock = block;
     }
     pair[0] = Math.fround(left(pair[0]));
@@ -188,11 +231,23 @@ function createLayer(cfg, initial, rate, enableTone = true) {
       : cfg.type === "granular"
         ? createGranularOscillator(cfg, initial, rate)
         : createFmOscillator(cfg, initial, rate);
+  const flanger = initial.catalog && cfg.flanger_wet ? [0, 1].map(() => {
+    const buffer = new Float32Array(Math.ceil(rate * 0.012));
+    let feedback = 0;
+    return (value, frame, time) => {
+      const delay = rate * (0.0055 + 0.005 * cfg.flanger_depth * Math.sin(TAU * cfg.flanger_rate * time));
+      const pos = frame + buffer.length - delay;
+      const i = Math.floor(pos);
+      buffer[frame % buffer.length] = value + feedback * cfg.flanger_feedback;
+      feedback = buffer[i % buffer.length] * (1 - (pos - i)) + buffer[(i + 1) % buffer.length] * (pos - i);
+      return value + (feedback - value) * cfg.flanger_wet;
+    };
+  }) : null;
   const chorusL = createChorus(cfg, rate);
   const chorusR = createChorus(cfg, rate);
   const pair = new Float64Array(2);
   let filterConfig = cfg;
-  let tone = enableTone ? createToneFilter(cfg, rate) : createStaticToneFilter(cfg, rate);
+  let tone = enableTone ? createToneFilter(cfg, rate, initial) : createStaticToneFilter(cfg, rate);
   let incomingTone = null;
   let toneRamp = 0;
   const nextPair = new Float64Array(2);
@@ -203,8 +258,8 @@ function createLayer(cfg, initial, rate, enableTone = true) {
   let width = cfg.width;
   let targetWidth = width;
   let widthNorm = Math.sqrt((1 + width ** 2) * 0.5);
-  let mixGain = 1;
-  let targetGain = 1;
+  let mixGain = initial.catalog && cfg.muted ? 0 : 1;
+  let targetGain = mixGain;
   let rampRemaining = 0;
   const rampFrames = Math.max(1, Math.round(0.05 * rate));
   const elevation = cfg.elevation !== 0 || cfg.elevation_motion !== "static"
@@ -243,6 +298,7 @@ function createLayer(cfg, initial, rate, enableTone = true) {
     if (cfg.trajectory_x === "drift") pan = pan + 0.12 * Math.sin(phase) + 0.08 * Math.sin(1.7 * phase);
     else if (cfg.trajectory_x === "orbit") pan += 0.32 * Math.sin(phase);
     else if (cfg.trajectory_x === "pendulum") pan += 0.25 * Math.sin(phase);
+    else if (cfg.trajectory_x === "spiral") pan += (0.215 + 0.165 * Math.sin(TAU * 0.008 * time)) * Math.sin(phase);
     pan = Math.max(0, Math.min(1, pan));
     let left = pair[0] * (mono ? Math.cos(pan * Math.PI / 2) : Math.min(1, 2 * (1 - pan)));
     let right = pair[1] * (mono ? Math.sin(pan * Math.PI / 2) : Math.min(1, 2 * pan));
@@ -258,8 +314,10 @@ function createLayer(cfg, initial, rate, enableTone = true) {
       left = (mid + side) / widthNorm;
       right = (mid - side) / widthNorm;
     }
-    mix[0] += chorusL(left, time) * mixGain;
-    mix[1] += chorusR(right, time) * mixGain;
+    left = chorusL(left, time);
+    right = chorusR(right, time);
+    mix[0] += (flanger ? flanger[0](left, frame, time) : left) * mixGain;
+    mix[1] += (flanger ? flanger[1](right, frame, time) : right) * mixGain;
   }
 
   return {
@@ -304,7 +362,9 @@ function createElevation(cfg, rate) {
       block = currentBlock;
       const phase = block * 4096 * cfg.elevation_speed / rate;
       const halfRange = cfg.elevation_range / 2;
-      if (cfg.elevation_motion === "float") {
+      if (cfg.elevation_motion === "rise") {
+        angle = cfg.elevation - halfRange + cfg.elevation_range * (phase % 1);
+      } else if (cfg.elevation_motion === "float") {
         angle = cfg.elevation + Math.sin(TAU * phase) * halfRange;
       } else if (cfg.elevation_motion === "breathe") {
         const triangle = 1 - Math.abs(2 * (phase % 1) - 1);
@@ -399,6 +459,16 @@ function createEnvironment(preset, seed, rate) {
   };
 }
 
+export function createCatalogEngine(snapshot, initial, rate) {
+  const { preset, seed } = snapshot.synthesis_constructor;
+  const layers = initial.layers.map((layer, i) => ({
+    ...layer, catalog: true, duration: preset.duration, live: true,
+    random: createGrainRandom((seed + i) >>> 0),
+    formants: layer.formants?.map(bank => retuneSections(bank, initial.sampleRate, rate)),
+  }));
+  return createPilotEngine(preset, { ...initial, layers }, rate);
+}
+
 function createPilotEngine(preset, initial, rate, enableTone = true) {
   const standardRate = rate === initial.sampleRate;
   const layers = preset.layers.map((cfg, i) => {
@@ -425,6 +495,21 @@ function createPilotEngine(preset, initial, rate, enableTone = true) {
   const masterFilters = environment ? masterEq : [...dcBlock, ...masterEq];
   const leftFilter = cascade(masterFilters);
   const rightFilter = cascade(masterFilters);
+  const curves = [];
+  if (initial.catalog) {
+    initial.layers.forEach((layer, i) => {
+      for (const [key, table] of Object.entries(layer.curves)) {
+        curves.push({ target: preset.layers[i], key, table });
+      }
+    });
+    if (preset.binaural && initial.curves.binaural_beat_hz) {
+      curves.push({ target: preset.binaural, key: "beat_hz", table: initial.curves.binaural_beat_hz });
+    }
+  }
+  let beatPhase = 0;
+  const binaural = initial.catalog && preset.binaural?.enabled ? preset.binaural : null;
+  const drive = initial.catalog && preset.saturation ? 1 + 3 * preset.saturation : 0;
+  const norm = Math.tanh(drive);
   const comp = preset.master.comp;
   const threshold = amplitude(comp.threshold_db);
   const kneeLow = threshold * amplitude(-comp.knee_db / 2);
@@ -453,8 +538,20 @@ function createPilotEngine(preset, initial, rate, enableTone = true) {
 
     render(left, right) {
       for (let i = 0; i < left.length; i++, frame++) {
+        if (curves.length && frame % 128 === 0) {
+          const progress = Math.min(1, frame / (rate * preset.duration));
+          for (const { target, key, table } of curves) {
+            const pos = progress * (table.length - 1);
+            const j = Math.floor(pos);
+            target[key] = table[j] + (pos - j) * (table[Math.ceil(pos)] - table[j]);
+          }
+        }
         mix.fill(0);
         for (const layer of layers) layer.render(frame, frame / rate, mix);
+        if (drive) {
+          mix[0] = Math.tanh(mix[0] * drive) / norm;
+          mix[1] = Math.tanh(mix[1] * drive) / norm;
+        }
         if (environment) {
           mix[0] = dcLeft(mix[0]);
           mix[1] = dcRight(mix[1]);
@@ -474,6 +571,18 @@ function createPilotEngine(preset, initial, rate, enableTone = true) {
         }
         left[i] = l * gain;
         right[i] = r * gain;
+        if (binaural) {
+          const t = TAU * frame / rate;
+          if (binaural.method === "carrier") {
+            left[i] += Math.sin(t * (binaural.carrier_hz - binaural.beat_hz / 2)) * binaural.carrier_amplitude;
+            right[i] += Math.sin(t * (binaural.carrier_hz + binaural.beat_hz / 2)) * binaural.carrier_amplitude;
+          } else {
+            const tremolo = 0.85 + 0.15 * Math.cos(beatPhase);
+            beatPhase = (beatPhase + TAU * binaural.beat_hz / rate) % TAU;
+            left[i] *= tremolo;
+            right[i] *= tremolo;
+          }
+        }
       }
     },
   };
@@ -592,7 +701,7 @@ export function prepareGrainState(snapshot, initial, samples) {
     const layer = initial.layers[i];
     if (cfg.type !== "granular") return layer;
     const decoded = samples[sampleIndex++];
-    if (decoded.length !== layer.sourceFrames) {
+    if (!initial.catalog && decoded.length !== layer.sourceFrames) {
       throw new Error(`Unexpected decoded length for ${cfg.name}: ${decoded.length} frames`);
     }
     const lowpass = cascade(butterworth(6000, sourceRate, 2));

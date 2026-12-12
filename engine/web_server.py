@@ -858,7 +858,7 @@ app.mount("/browser-audio", StaticFiles(directory=_STATIC_DIR / "browser-audio")
 
 @app.get("/api/browser-audio/impulse/{space}")
 async def browser_audio_impulse(space: str):
-    if space not in {"cathedral", "infinite"}:
+    if space not in {"cathedral", "infinite", "plate", "hall", "cave"}:
         return JSONResponse({"error": "Unsupported browser audio impulse"}, status_code=404)
     return FileResponse(_STATIC_DIR.parent / "impulse_responses" / f"{space}.wav", media_type="audio/wav")
 
@@ -1286,6 +1286,49 @@ async def freesound_load_by_id(id: str):
     return JSONResponse({"ok": True, "filename": relative_path, "label": f"FS: {name}"})
 
 
+def _browser_live_config(path, params):
+    """Supply coefficients and configuration only. No audio or oscillator state."""
+    from scipy.signal import butter
+    from .master_processing import _build_filter_chain
+    from .streaming_engine import VOWEL_FORMANTS
+
+    file = Path(path).resolve()
+    if file.suffix != ".yaml" or not file.is_relative_to(_PRESETS_DIR.resolve()):
+        return None
+    if file.relative_to(_PRESETS_DIR.resolve()).parts[0] == "generated":
+        return None
+    preset = _ui_params_to_preset(params)
+    rate = 22050
+    bands = {"sub": 140, "mid": [140, 1500], "high": [1500, 7000]}
+    layers = []
+    for cfg in preset["layers"]:
+        state = {}
+        if cfg["type"] == "fm":
+            band = cfg["band"]
+            state["bandFilter"] = butter(4, bands[band], "low" if band == "sub" else "band",
+                                         fs=rate, output="sos").tolist()
+        elif cfg["type"] == "granular":
+            if not (_SAMPLES_DIR / cfg["source"]).is_file():
+                cfg["source"] = "singing_bowl.ogg"  # same missing-source fallback as Python
+            pitch = cfg.get("sample_root_hz") or _pitch_cache.get(cfg["source"])
+            state["pitchRatio"] = (cfg["root"] / pitch if pitch else 1) * 2 ** (cfg["pitch_semitones"] / 12)
+        elif cfg["type"] not in {"subtractive", "wavetable"}:
+            return None
+        if cfg["filter_type"] == "formant":
+            state["formants"] = [
+                butter(2, [min(f - w / 2, f + w / 2 - rate * .005), f + w / 2],
+                       "band", fs=rate, output="sos").tolist()
+                for f, w in VOWEL_FORMANTS[cfg["filter_vowel"]]
+            ]
+        layers.append(state)
+    return {"preset": preset, "initial": {
+        "sampleRate": rate, "layers": layers,
+        "dcBlock": butter(4, 18, "high", fs=rate, output="sos").tolist(),
+        "masterEq": [row.tolist() for section in _build_filter_chain(preset["master"], rate)
+                     for row in section],
+    }}
+
+
 @app.get("/api/preset/load")
 async def load_preset_endpoint(path: str):
     try:
@@ -1295,6 +1338,11 @@ async def load_preset_endpoint(path: str):
         browser_preset = _browser_audio_preset_id(path, params)
         if browser_preset:
             result["browser_audio"] = browser_preset
+        else:
+            try:
+                result["browser_live"] = _browser_live_config(path, params)
+            except (KeyError, TypeError, ValueError, OSError):
+                result["browser_live"] = None
         return JSONResponse(result)
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=400)

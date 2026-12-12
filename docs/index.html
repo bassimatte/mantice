@@ -2221,7 +2221,7 @@ button:disabled {
             <option value="browser">Browser Audio</option>
           </select>
         </div>
-        <p id="playback-engine-note" role="status" style="padding:0 10px; font-size:11px; color:var(--text-dim)">Browser Audio supports the five pilot presets and custom seeds.</p>
+        <p id="playback-engine-note" role="status" style="padding:0 10px; font-size:11px; color:var(--text-dim)">Browser Audio previews official presets. Unsupported edits use Python.</p>
       </div>
       <div class="settings-divider"></div>
       <div class="settings-row">
@@ -4288,7 +4288,7 @@ async function loadPreset(path, el, analyticsOptions = {}) {
   markClean();
   browserPreset = data.browser_audio
     ? { id: data.browser_audio, path, params: currentParams, exportSignature: browserExportSignature(collectParams()), signature: browserPresetSignature(collectParams()) }
-    : null;
+    : data.browser_live ? { live: data.browser_live, path, params: currentParams, signature: JSON.stringify(collectParams()) } : null;
   undoStack.length = 0;
   redoStack.length = 0;
   const presetEntry = allPresets.find(preset => preset.path === path);
@@ -7992,7 +7992,7 @@ let browserPreset = null;
 let browserSession = null;
 let playbackGeneration = 0;
 let browserCustomSeed = false;
-const browserAudioHint = 'Browser Audio supports the five pilot presets and custom seeds.';
+const browserAudioHint = 'Browser Audio previews official presets. Unsupported edits use Python.';
 
 function browserLayerMix(params) {
   return params.layers.map(layer => ({
@@ -8021,6 +8021,7 @@ function eligibleBrowserPreset(params = collectParams()) {
   if (!browserPreset || browserPreset.params !== currentParams || browserPreset.path !== currentPresetPath) {
     return null;
   }
+  if (browserPreset.live) return browserPreset.signature === JSON.stringify(params) ? browserPreset : null;
   if (browserPreset.signature !== browserPresetSignature(params)) return null;
   return browserLayerMix(params).every(({
     volume_db, pan, width, filter_type, filter_cutoff, filter_lfo_rate, filter_lfo_depth, filter_lfo_shape,
@@ -8043,7 +8044,7 @@ function browserExportSignature(params) {
 
 function eligibleBrowserStandardExport(params = collectParams()) {
   if (!browserPreset || browserPreset.params !== currentParams || browserPreset.path !== currentPresetPath) return null;
-  if (browserCustomSeed || browserPreset.exportSignature !== browserExportSignature(params)) return null;
+  if (!browserPreset.id || browserCustomSeed || browserPreset.exportSignature !== browserExportSignature(params)) return null;
   if (Number($('duration')?.value) !== 30 || $('format')?.value !== 'wav') return null;
   if ($('hires-toggle')?.dataset.state === '1' || $('normalize-loudness-toggle')?.dataset.state !== '1') return null;
   return browserPreset;
@@ -8161,10 +8162,10 @@ async function doBrowserPreview(preset, requestedSeed) {
     }
     session.voice = await module.startBrowserVoice(context, preset.id, analyser, {
       active,
-      layerMix: () => browserLayerMix(collectParams()),
+      layerMix: () => preset.live ? undefined : browserLayerMix(collectParams()),
       failed: fallback,
       started,
-    }, requestedSeed);
+    }, requestedSeed, preset.live);
     if (!active()) return;
     currentSeed = session.voice.seed;
     if (!session.started) session.timer = setTimeout(fallback, 2000);

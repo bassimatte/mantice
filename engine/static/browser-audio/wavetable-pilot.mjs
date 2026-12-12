@@ -140,6 +140,7 @@ export function createWavetableOscillator(cfg, initial, rate) {
     const wrapped = phase - Math.floor(phase);
     let curve = wrapped;
     if (cfg.wavetable_scan_mode === "smooth_random") curve = smoothRandom(phase, scanSeed);
+    else if (initial.catalog && cfg.wavetable_scan_mode === "pingpong") curve = 1 - Math.abs(2 * wrapped - 1);
     else if (cfg.wavetable_scan_mode === "reverse") curve = 1 - wrapped;
     else if (cfg.wavetable_scan_mode === "sine") curve = 0.5 - 0.5 * Math.cos(TAU * wrapped);
     const tremor = (2 * smoothRandom(time * cfg.wavetable_tremor_rate, tremorSeed) - 1)

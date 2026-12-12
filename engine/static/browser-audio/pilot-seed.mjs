@@ -23,12 +23,12 @@ export function initializePilotVoices(layers, seed) {
       const amplitudes = generate(() => f32(cfg.amp_min + uniform() * (cfg.amp_max - cfg.amp_min)));
       const phase1 = generate(() => f32(uniform() * TAU));
       const phase2 = generate(() => f32(uniform() * TAU));
-      uniform(); // The reference initializes the sub oscillator between these draws.
+      const subPhase = uniform() * TAU;
       const driftPhases = generate(() => f32(uniform() * TAU));
       const driftRates = generate(() => f32(0.001 + uniform() * 0.004));
       return generate((_, i) => ({
         frequency1: frequency1[i], frequency2: frequency2[i],
-        phase1: phase1[i], phase2: phase2[i], amplitude: amplitudes[i],
+        phase1: phase1[i], phase2: phase2[i], subPhase, amplitude: amplitudes[i],
         driftPhase: driftPhases[i], driftRate: driftRates[i],
       }));
     }

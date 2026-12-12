@@ -1,11 +1,11 @@
 import {
-  createBreathingCathedral, createGlacialPressure, createGrainCloud, createSimpleDrone, createTremorCartography,
+  createCatalogEngine, createBreathingCathedral, createGlacialPressure, createGrainCloud, createSimpleDrone, createTremorCartography,
 } from "./simple-drone.mjs";
 
 class DronePilotProcessor extends AudioWorkletProcessor {
   constructor({ processorOptions: { snapshot, initial, volume, layerMix } }) {
     super();
-    const createEngine = {
+    const createEngine = initial.catalog ? createCatalogEngine : {
       "Simple Drone": createSimpleDrone,
       "Glacial Pressure": createGlacialPressure,
       "Tremor Cartography": createTremorCartography,
@@ -45,6 +45,11 @@ class DronePilotProcessor extends AudioWorkletProcessor {
     let peak = 0;
     for (let i = 0; i < left.length; i++) {
       this.gain += (this.target - this.gain) * this.smoothing;
+      if (!Number.isFinite(left[i]) || !Number.isFinite(right[i])) {
+        left.fill(0);
+        right.fill(0);
+        throw new Error("Nonfinite Browser Audio output");
+      }
       left[i] *= this.gain;
       right[i] *= this.gain;
       if (!this.started) peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
