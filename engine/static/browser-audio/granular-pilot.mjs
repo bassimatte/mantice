@@ -172,7 +172,9 @@ export function createGranularOscillator(cfg, initial, rate) {
       const fraction = position - index;
       const a = source[grain.offset + index];
       const b = source[grain.offset + Math.min(index + 1, originalLength - 1)];
-      const sample = (a + fraction * (b - a)) * (0.5 - 0.5 * Math.cos(TAU * phase));
+      const envelope = initial.catalog && cfg.envelope === "triangle"
+        ? 1 - Math.abs(2 * phase - 1) : 0.5 - 0.5 * Math.cos(TAU * phase);
+      const sample = (a + fraction * (b - a)) * envelope;
       left += sample * grain.left;
       right += sample * grain.right;
     }

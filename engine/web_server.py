@@ -1287,17 +1287,21 @@ async def freesound_load_by_id(id: str):
 
 
 def _browser_live_config(path, params):
-    """Supply coefficients and configuration only. No audio or oscillator state."""
-    from scipy.signal import butter
-    from .master_processing import _build_filter_chain
-    from .streaming_engine import VOWEL_FORMANTS
-
+    """Only bundled official presets may use the trusted catalog path."""
     file = Path(path).resolve()
     if file.suffix != ".yaml" or not file.is_relative_to(_PRESETS_DIR.resolve()):
         return None
     if file.relative_to(_PRESETS_DIR.resolve()).parts[0] == "generated":
         return None
-    preset = _ui_params_to_preset(params)
+    return _browser_coefficients(_ui_params_to_preset(params))
+
+
+def _browser_coefficients(preset):
+    """Supply coefficients and configuration only. No audio or oscillator state."""
+    from scipy.signal import butter
+    from .master_processing import _build_filter_chain
+    from .streaming_engine import VOWEL_FORMANTS
+
     rate = 22050
     bands = {"sub": 140, "mid": [140, 1500], "high": [1500, 7000]}
     layers = []
@@ -1327,6 +1331,85 @@ def _browser_live_config(path, params):
         "masterEq": [row.tolist() for section in _build_filter_chain(preset["master"], rate)
                      for row in section],
     }}
+
+
+def _browser_custom_config(params):
+    """Validate untrusted presets before allocating oscillators or decoding assets."""
+    if not isinstance(params.get("layers"), list) or not 1 <= len(params["layers"]) <= 12:
+        return None
+    preset = _ui_params_to_preset(params)
+    if (preset["shimmer"] or preset["flanger"] or not 0 < preset["duration"] <= 86400
+            or not 0 <= preset["saturation"] <= 1):
+        return None
+    comp = preset["master"]["comp"]
+    if not (1 <= comp["ratio"] <= 20 and 0 < comp["attack_ms"] <= 500
+            and 0 < comp["release_ms"] <= 2000 and -60 <= preset["master"]["output_gain_db"] <= 12):
+        return None
+    reverb = preset["reverb"]
+    if reverb and (reverb.get("space") not in {"hall", "plate", "cathedral", "infinite", "cave"}
+                   or not 0 <= reverb["mix"] <= 1 or not 0 < reverb["decay_trim"] <= 1):
+        return None
+    if any(c.get("enabled") for c in preset["automation"].values()):
+        return None
+    for layer in preset["layers"]:
+        if (layer["phaser_wet"] or layer["distortion_drive"]
+                or any(c.get("enabled") for c in layer["automation"].values())):
+            return None
+        if not (1 <= layer["voices"] <= 64 and 1 <= layer["harmonics"] <= 16
+                and 1 <= layer["root"] <= 20000 and 0 <= layer["chorus_depth"] <= 0.1
+                and 1 <= layer["chorus_voices"] <= 12 and abs(layer["flanger_feedback"]) < 1
+                and 20 <= layer["filter_cutoff"] <= 20000 and -60 <= layer["volume_db"] <= 6
+                and 0 <= layer["filter_lfo_depth"] <= 1 and 0 <= layer["filter_lfo_rate"] <= 4
+                and -1 <= layer["pan"] <= 1 and 0 <= layer["width"] <= 2):
+            return None
+        if (layer["waveform"] not in {"saw", "triangle", "square"}
+                or layer["filter_type"] not in {"off", "lp", "lowpass", "hp", "bp", "comb", "formant"}
+                or layer["filter_lfo_shape"] not in {"sine", "triangle", "square"}):
+            return None
+        for ratios in (layer["ratios"], layer["fm_ratios"]):
+            if not isinstance(ratios, list) or not 1 <= len(ratios) <= 64 or not all(
+                    isinstance(r, (int, float)) and 0 < r <= 128 for r in ratios):
+                return None
+        kind = layer["type"]
+        if kind == "granular":
+            if not (0.1 <= layer["density"] <= 200 and 1 <= layer["grain_size"] <= 2000
+                    and 0 <= layer["pitch_spread"] <= 24 and abs(layer["pitch_semitones"]) <= 48
+                    and layer["position_mode"] in {"linear", "random"}
+                    and layer["pitch_mode"] in {"resample", "stretch", "energetic"}
+                    and layer["envelope"] in {"hann", "triangle", "trapezoid"}):
+                return None
+            source = layer["source"]
+        elif kind == "wavetable":
+            if (layer["wavetable_frame_size"] not in {256, 512, 1024, 2048, 4096}
+                    or layer["voices"] > 12 or not 0 <= layer["wavetable_scan_start"] <= layer["wavetable_scan_end"] <= 1
+                    or layer["wavetable_scan_mode"] not in {"pingpong", "sine", "forward", "reverse", "smooth_random"}):
+                return None
+            source = layer["wavetable_source"]
+        elif kind in {"fm", "subtractive"}:
+            continue
+        else:
+            return None
+        if not re.fullmatch(r"[\w-]+(?:/[\w.-]+)*\.(ogg|wav|flac|mp3)", source) or ".." in source:
+            return None
+        asset = (_SAMPLES_DIR / source).resolve()
+        if not asset.is_relative_to(_SAMPLES_DIR.resolve()) or (kind == "wavetable" and not asset.is_file()):
+            return None
+    return _browser_coefficients(preset)
+
+
+@app.post("/api/browser-audio/config")
+async def browser_audio_config(request: Request):
+    """Prepare a transient preview without storing the preset or starting a stream."""
+    try:
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > 256 * 1024:
+                return JSONResponse({"ok": False}, status_code=413)
+            raw.extend(chunk)
+        config = _browser_custom_config(json.loads(raw))
+        return JSONResponse({"ok": config is not None, "browser_live": config})
+    except (AttributeError, ArithmeticError, KeyError, TypeError, ValueError, OSError):
+        return JSONResponse({"ok": False}, status_code=400)
 
 
 @app.get("/api/preset/load")

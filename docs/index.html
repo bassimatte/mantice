@@ -2221,7 +2221,7 @@ button:disabled {
             <option value="browser">Browser Audio</option>
           </select>
         </div>
-        <p id="playback-engine-note" role="status" style="padding:0 10px; font-size:11px; color:var(--text-dim)">Browser Audio previews official presets. Unsupported edits use Python.</p>
+        <p id="playback-engine-note" role="status" style="padding:0 10px; font-size:11px; color:var(--text-dim)">Browser Audio previews supported presets and edits. Other settings use Python.</p>
       </div>
       <div class="settings-divider"></div>
       <div class="settings-row">
@@ -4066,6 +4066,7 @@ async function loadPresetList() {
         sharedPresetEntry = { name: displayName, params: data.params };
         currentSharedId = id;
         currentParams = data.params;
+        currentPresetPath = null;
         clearActiveHistoryNode();
         renderPresetList();
         applyParamsToUI(currentParams);
@@ -4212,6 +4213,7 @@ function renderPresetList() {
         document.querySelectorAll('.preset-item').forEach(e => e.classList.remove('active'));
         el.classList.add('active');
         currentParams = sharedPresetEntry.params;
+        currentPresetPath = null;
         clearActiveHistoryNode();
         
         // Clear journey state when loading a single preset
@@ -4290,7 +4292,7 @@ async function loadPreset(path, el, analyticsOptions = {}) {
   browserPreset = data.browser_audio || data.browser_live ? {
     id: data.browser_audio, live: data.browser_live, path, params: currentParams, base,
     exportSignature: browserExportSignature(base),
-  } : null;
+  } : { path, params: currentParams, base, custom: true };
   undoStack.length = 0;
   redoStack.length = 0;
   const presetEntry = allPresets.find(preset => preset.path === path);
@@ -7514,6 +7516,12 @@ function doRedo() {
 let savedParamsSnapshot = null;
 
 function markClean() {
+  if (currentParams && !currentPresetPath && browserPreset?.params !== currentParams) {
+    // Capture the loaded controls before any edits. Request coefficients only on opt-in playback.
+    browserPreset = { params: currentParams, path: null, base: collectParams(), custom: true };
+    undoStack.length = 0;
+    redoStack.length = 0;
+  }
   savedParamsSnapshot = currentParams ? JSON.stringify(currentParams) : null;
   refreshSliderDefaults();
   $('dirty-indicator').style.display = 'none';
@@ -7645,6 +7653,7 @@ function liveReload(crossfadeOverride = null) {
   }
   if (browserSession) {
     const params = collectParams();
+    if (browserSession.preset.custom && !browserSession.voice) return;
     const plan = currentBrowserPlan(params);
     if (!plan) usePythonFallback('Edited settings use Python playback.', {seed: browserSession.voice?.seed});
     else browserSession.voice?.update(plan);
@@ -7987,7 +7996,26 @@ let browserPreset = null;
 let browserSession = null;
 let playbackGeneration = 0;
 let browserCustomSeed = false;
-const browserAudioHint = 'Browser Audio previews official presets. Unsupported edits use Python.';
+const browserAudioHint = 'Browser Audio previews supported presets and edits. Other settings use Python.';
+
+// Share only metadata between auditions and the editor. Never retain decoded audio here.
+const browserConfigCache = new Map();
+function browserCustomConfig(params) {
+  const body = JSON.stringify(params);
+  if (!browserConfigCache.has(body)) {
+    const request = api('/api/browser-audio/config', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body,
+      signal: AbortSignal.timeout?.(10000),
+    }).then(data => {
+      if (data?.ok) return data.browser_live;
+      if (browserConfigCache.get(body) === request) browserConfigCache.delete(body);
+      return null;
+    });
+    if (browserConfigCache.size >= 6) browserConfigCache.delete(browserConfigCache.keys().next().value);
+    browserConfigCache.set(body, request);
+  }
+  return browserConfigCache.get(body);
+}
 
 function browserLayerMix(params) {
   return params.layers.map(layer => ({
@@ -8115,6 +8143,8 @@ function currentBrowserPlan(params) {
 }
 
 function eligibleBrowserPreset(params = collectParams()) {
+  if (browserPreset?.custom && !browserPreset.live && browserPreset.params === currentParams &&
+      browserPreset.path === currentPresetPath) return browserPreset;
   return currentBrowserPlan(params) ? browserPreset : null;
 }
 
@@ -8190,7 +8220,8 @@ async function doPreview(options = {}) {
     : $('seed-lock').dataset.state === '1' ? Number($('seed-value').value || NaN)
       : Math.floor(Math.random() * 100000);
   if (requestedSeed !== undefined &&
-      (!Number.isInteger(requestedSeed) || requestedSeed < 0 || requestedSeed > 99999)) {
+      (!Number.isInteger(requestedSeed) || requestedSeed < 0 ||
+       requestedSeed > (explicitSeed && preset.custom ? 0x7fffffff : 99999))) {
     return usePythonFallback('This seed uses Python playback.', options);
   }
   return doBrowserPreview(preset, requestedSeed);
@@ -8231,8 +8262,15 @@ async function doBrowserPreview(preset, requestedSeed) {
         : 'Browser Audio paused — press Play to resume');
     };
     context.addEventListener('statechange', showState);
-    const [module] = await Promise.all([import('/browser-audio/playback.mjs'), context.resume()]);
+    const [module, , config] = await Promise.all([
+      import('/browser-audio/playback.mjs'), context.resume(),
+      preset.custom && !preset.live ? browserCustomConfig(preset.base) : preset.live,
+    ]);
     if (!active()) return;
+    if (preset.custom) {
+      if (!config) return usePythonFallback('This preset uses Python playback.', {seed: requestedSeed});
+      preset.live = config;
+    }
 
     function started() {
       if (!active() || session.started) return;
@@ -9545,11 +9583,54 @@ async function stopGalleryAudition() {
   galleryAudition = null;
   if (!active) return;
   clearInterval(active.timer);
+  active.cancel?.();
   try { active.source?.stop(); } catch (_) {}
   try { await active.context?.close(); } catch (_) {}
   if (active.token) fetch(apiUrl('/api/preview-segment/' + active.token), { method: 'DELETE' }).catch(() => {});
   const preset = active.preset || galleryPresets.find(item => item.id === active.id);
   if (preset) setGalleryAuditionButtons(preset, 'idle');
+}
+
+async function startBrowserAudition(session, params, seed, duration) {
+  const { context } = session;
+  if ($('playback-engine').value !== 'browser' || !context.audioWorklet) return false;
+  const active = () => galleryAudition === session;
+  try {
+    const [module, config] = await Promise.all([
+      import('/browser-audio/playback.mjs'), browserCustomConfig(params),
+    ]);
+    if (!active() || !config) return false;
+    const output = context.createGain();
+    output.connect(monitorInputFor(context));
+    return await new Promise(resolve => {
+      const failed = () => {
+        if (!active()) return;
+        if (session.source) {
+          void stopGalleryAudition();
+          setStatus('Browser audition stopped. Try Python playback.');
+        } else {
+          voice.stop();
+          output.disconnect();
+          resolve(false);
+        }
+      };
+      const started = () => {
+        if (!active()) return;
+        session.cancel = null;
+        session.source = voice;
+        const end = context.currentTime + duration;
+        output.gain.setValueAtTime(1, end - 0.05);
+        output.gain.linearRampToValueAtTime(0, end);
+        resolve(true);
+      };
+      const voice = module.createEditableVoice(context, null, output, { active, started, failed }, seed);
+      session.cancel = () => { voice.stop(); resolve(false); };
+      voice.update({ key: 'audition', config, mix: browserLayerMix(params) });
+    });
+  } catch (error) {
+    session.cancel?.();
+    return false;
+  }
 }
 
 async function auditionGalleryPreset(preset) {
@@ -9558,37 +9639,50 @@ async function auditionGalleryPreset(preset) {
   await stopGalleryAudition();
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   const context = new AudioCtx();
-  await context.resume();
-  galleryAudition = { id: preset.id, preset, context, source: null, token: null, timer: null };
+  const session = { id: preset.id, preset, context, source: null, token: null, timer: null };
+  galleryAudition = session;
   setGalleryAuditionButtons(preset, 'loading');
   try {
+    await context.resume();
     const loadedParams = preset.params || (await api('/api/load-shared?id=' + encodeURIComponent(preset.id)))?.params;
     if (!loadedParams) throw new Error('Preset unavailable');
-    const response = await fetch(apiUrl('/api/preview-segment'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ params: loadedParams, seed: preset.previewSeed ?? galleryHash(preset.id) % 99999, segment_s: preset.previewSeconds || 8 }),
-    });
-    if (!response.ok) throw new Error(`Preview failed (${response.status})`);
-    const token = response.headers.get('X-Segment-Token');
-    const buffer = await context.decodeAudioData(await response.arrayBuffer());
-    if (!galleryAudition || galleryAudition.id !== preset.id) return;
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    source.connect(monitorInputFor(context));
-    galleryAudition.source = source;
-    galleryAudition.token = token;
+    if (galleryAudition !== session) return;
+    const seed = preset.previewSeed ?? galleryHash(preset.id) % 99999;
+    let duration = preset.previewSeconds || 8;
+    const local = await startBrowserAudition(session, loadedParams, seed, duration);
+    if (galleryAudition !== session) return;
+    if (!local) {
+      const response = await fetch(apiUrl('/api/preview-segment'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ params: loadedParams, seed, segment_s: duration }),
+      });
+      if (!response.ok) throw new Error(`Preview failed (${response.status})`);
+      session.token = response.headers.get('X-Segment-Token');
+      if (galleryAudition !== session) {
+        if (session.token) fetch(apiUrl('/api/preview-segment/' + session.token), {method: 'DELETE'}).catch(() => {});
+        return;
+      }
+      const buffer = await context.decodeAudioData(await response.arrayBuffer());
+      if (galleryAudition !== session) return;
+      duration = buffer.duration;
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(monitorInputFor(context));
+      session.source = source;
+      source.onended = () => { if (galleryAudition === session) stopGalleryAudition(); };
+      source.start();
+    }
     const startedAt = context.currentTime;
-    source.start();
     trackUsage('gallery_auditioned', { kind: preset.isCandidate ? 'candidate' : 'community' });
     addSupportUnits(0.15);
     setGalleryAuditionButtons(preset, 'playing');
     galleryAudition.timer = setInterval(() => {
-      const progress = Math.min(1, (context.currentTime - startedAt) / buffer.duration);
+      const progress = Math.min(1, (context.currentTime - startedAt) / duration);
+      if (local && progress >= 1 && galleryAudition === session) void stopGalleryAudition();
       document.querySelectorAll(`[data-gallery-audition="${preset.id}"]`).forEach(button => {
         button.title = `Stop preview · ${Math.round(progress * 100)}%`;
       });
     }, 200);
-    source.onended = () => { if (galleryAudition?.id === preset.id) stopGalleryAudition(); };
     if (!preset.isCandidate) {
       preset.plays = Number(preset.plays || 0) + 1;
       syncGalleryPlayCounts(preset);
@@ -9597,6 +9691,7 @@ async function auditionGalleryPreset(preset) {
       }).then(data => { if (data?.ok) { preset.plays = data.plays; syncGalleryPlayCounts(preset); } }).catch(() => {});
     }
   } catch (error) {
+    if (galleryAudition !== session) return;
     await stopGalleryAudition();
     setStatus('Audition failed: ' + error.message);
   }
@@ -10138,6 +10233,12 @@ function doSaveAs() {
       const data = await res.json();
       if (data.ok) {
         currentPresetPath = newPath;
+        if (browserPreset?.params === currentParams) {
+          browserPreset.path = newPath;
+          browserPreset.exportSignature = null;
+        } else {
+          browserPreset = { path: newPath, params: currentParams, base: collectParams(), custom: true };
+        }
         markClean();
         setStatus(`✓ Saved as "${name}"`);
         loadPresetList(); // refresh sidebar
