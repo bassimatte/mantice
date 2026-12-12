@@ -444,3 +444,18 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 
 - Local Chromium completed both two-minute Simple Drone sessions cleanly. Python audio clock: 119.995 seconds, monitor peak 0.0842, and one preview WebSocket. Browser Audio clock: 120.140 seconds, monitor peak 0.0215, and zero preview WebSockets. Both remained running for the full interval and stopped/closed cleanly; no page errors occurred.
 - This confirms the expected architectural difference while Browser Audio remains opt-in and Python remains fallback. It is not a Railway CPU/memory/egress measurement.
+
+### Export reverb regression — 2026-12-12 plan
+
+- At dev 72577ea both export switches encode Tremor and Grain dry. The earlier comparison used copied files for the repeat check and could not establish independent repeatability. Replace both switches with one renderer using the snapshot impulse and export convolution. Reuse the raw impulse across exports and live decoding. Preserve Python fallback.
+- Add a Chromium regression for two independent downloads per preset against the original wet pilot hashes, plus journey checks and fallback. Compare both sets with the Python references outside Git.
+
+- Implemented shared segment rendering with raw impulse reuse and a separate copy for live decoding. Next add a regression through the normal render handler, capture two separate downloads and verify the original browser hashes. Check a short journey, a failed impulse request and live playback.
+
+- Added the Chromium test. First run timed out on the hidden duration field. Open Files before filling it and rerun. The 139 Python tests and two seed tests passed.
+
+### Corrected export verification — Results
+
+- Files menu interaction fixed. Run node test_browser_audio_export.cjs with the local dev server on port 8913. Two independent 30-second downloads per preset matched all five original Chromium pilot hashes in the test. These supersede the earlier integration hashes and repeatability claims. No supported export called /api/render. Blocking Grain Cloud's impulse triggered one intercepted Python render request.
+- All five independent pairs passed compare_browser_audio.py against the saved Python captures. Tremor (Infinite) absolute deltas were 0.000022 LUFS, 0.000015 dB true peak and 0.000148 dB balance. Grain (Cathedral) differed by less than 0.000001 LUFS, 0.006144 dB peak and 0.009616 dB balance. A four-second journey produced signal in both steps. All five live starts and stops passed at 44.1 kHz and the unsupported filter opened one Python stream.
+- Commit the renderer, regression test and log to dev only. Keep the WAVs outside Git. Next generalize preset synthesis with these five reference checks in place.

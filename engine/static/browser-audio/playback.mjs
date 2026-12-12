@@ -10,7 +10,7 @@ import {
   renderBreathingCathedral,
   encodePilotWav,
 } from "./simple-drone.mjs";
-import { renderConvolvedWav, renderGlacialPressureWav } from "./glacial-pressure.mjs";
+import { renderConvolvedWav } from "./glacial-pressure.mjs";
 
 const workletUrl = new URL("./simple-drone-worklet.mjs", import.meta.url);
 
@@ -73,10 +73,9 @@ async function loadPresetAssets(presetId) {
   const reverb = snapshot.resolved_export_preset.reverb;
   let samples = null;
   let tables = null;
-  const [impulse, state] = await Promise.all([
+  const [impulseWav, state] = await Promise.all([
     reverb?.enabled
       ? fetchAsset("/api/browser-audio/impulse/" + reverb.space, "arrayBuffer")
-        .then(wav => prepareLiveImpulse(wav, reverb.decay_trim))
       : null,
     (async () => {
       if (presetId === "grain-cloud") {
@@ -90,7 +89,7 @@ async function loadPresetAssets(presetId) {
       return initial;
     })(),
   ]);
-  return { snapshot, initial, state, impulse, reverb, samples, tables };
+  return { snapshot, initial, state, impulseWav, reverb, samples, tables };
 }
 
 function getAssets(presetId) {
@@ -110,7 +109,12 @@ export async function startBrowserVoice(context, presetId, destination, callback
     context.audioWorklet.addModule(workletUrl),
   ]);
   if (!callbacks.active()) return null;
-  const { initial, state, impulse, reverb } = assets;
+  const { initial, state, impulseWav, reverb } = assets;
+  // decodeAudioData detaches its input. Keep the original for offline resampling.
+  if (impulseWav && !assets.impulse) {
+    assets.impulse = await prepareLiveImpulse(impulseWav.slice(0), reverb.decay_trim);
+  }
+  const { impulse } = assets;
   let { snapshot } = assets;
   const decoded = impulse ? await matchImpulseRate(context, impulse) : null;
   if (!callbacks.active()) return null;
@@ -167,51 +171,35 @@ export async function startBrowserVoice(context, presetId, destination, callback
 
 export async function renderBrowserStandardWav(presetId) {
   const assets = await getAssets(presetId);
-  const { snapshot, initial, impulse, samples, tables } = assets;
-  if (snapshot.request?.params?.duration !== 30 || initial.sampleRate !== 22050) {
-    throw new Error("Browser standard export requires the fixed 30-second reference snapshot");
+  if (assets.snapshot.request.params.duration !== 30 || assets.initial.sampleRate !== 22050) {
+    throw new Error("Unexpected browser export snapshot");
   }
-  switch (presetId) {
-    case "simple-drone":
-      return renderSimpleDroneWav(snapshot, initial);
-    case "glacial-pressure":
-      return renderGlacialPressureWav(snapshot, initial, await fetchAsset("/api/browser-audio/impulse/cathedral", "arrayBuffer"));
-    case "tremor-cartography":
-      return encodePilotWav(renderTremorCartography(snapshot, initial, tables), initial);
-    case "grain-cloud":
-      return encodePilotWav(renderGrainCloud(snapshot, initial, samples), initial);
-    case "breathing-cathedral":
-      return renderConvolvedWav(
-        renderBreathingCathedral(snapshot, initial), snapshot, initial,
-        await fetchAsset("/api/browser-audio/impulse/cathedral", "arrayBuffer"),
-      );
-    default:
-      throw new Error(`Unsupported Browser Audio export preset: ${presetId}`);
-  }
+  return renderSegment(presetId, assets, assets.snapshot);
 }
 
-async function renderBrowserJourneySegment(presetId, duration) {
-  const assets = await getAssets(presetId);
-  const snapshot = {
-    ...assets.snapshot,
-    request: { ...assets.snapshot.request, params: { ...assets.snapshot.request.params, duration } },
-  };
-  const { initial, samples, tables } = assets;
+function renderSegment(presetId, assets, snapshot) {
+  const { initial, samples, tables, impulseWav } = assets;
+  let dry;
   switch (presetId) {
     case "simple-drone":
       return renderSimpleDroneWav(snapshot, initial);
     case "glacial-pressure":
-      return renderGlacialPressureWav(snapshot, initial, await fetchAsset("/api/browser-audio/impulse/cathedral", "arrayBuffer"));
+      dry = renderGlacialPressure(snapshot, initial);
+      break;
     case "tremor-cartography":
-      return encodePilotWav(renderTremorCartography(snapshot, initial, tables), initial);
+      dry = renderTremorCartography(snapshot, initial, tables);
+      break;
     case "grain-cloud":
-      return encodePilotWav(renderGrainCloud(snapshot, initial, samples), initial);
+      dry = renderGrainCloud(snapshot, initial, samples);
+      break;
     case "breathing-cathedral":
-      return renderConvolvedWav(renderBreathingCathedral(snapshot, initial), snapshot, initial,
-        await fetchAsset("/api/browser-audio/impulse/cathedral", "arrayBuffer"));
+      dry = renderBreathingCathedral(snapshot, initial);
+      break;
     default:
-      throw new Error(`Unsupported Browser Audio journey preset: ${presetId}`);
+      throw new Error("Unsupported Browser Audio export preset");
   }
+  if (!impulseWav?.byteLength) throw new Error("Missing export impulse");
+  return renderConvolvedWav(dry, snapshot, initial, impulseWav);
 }
 
 export async function renderBrowserJourneyWav(steps) {
@@ -228,10 +216,14 @@ export async function renderBrowserJourneyWav(steps) {
   let firstInitial = null;
   for (const step of steps) {
     const duration = Number(step.hold_s);
-    const wav = await renderBrowserJourneySegment(step.presetId, duration);
+    const assets = await getAssets(step.presetId);
+    const { request } = assets.snapshot;
+    const wav = await renderSegment(step.presetId, assets, {
+      ...assets.snapshot, request: { ...request, params: { ...request.params, duration } },
+    });
     const decoder = new OfflineAudioContext(2, 1, 22050);
     const buffer = await decoder.decodeAudioData(wav.slice(0));
-    if (!firstInitial) firstInitial = (await getAssets(step.presetId)).initial;
+    firstInitial ??= assets.initial;
     leftParts.push(buffer.getChannelData(0).slice());
     rightParts.push(buffer.getChannelData(1).slice());
   }
