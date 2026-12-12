@@ -435,3 +435,12 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 ### Browser journeys and broader exports — Commit result
 
 - Committed the browser journey implementation as `770f628` (`Add browser journey rendering`) and pushed it to GitHub `dev`. The working tree is clean, `main` and production were untouched, and the Python journey endpoints remain available as fallback. Railway deployment status for this new commit still requires operator verification.
+
+### Lightweight Python/Browser comparison — Before verification
+
+- Run equal two-minute Simple Drone playback sessions in local Chromium against the current `dev` checkout: first with Playback engine = Python, then with Playback engine = Browser Audio. Record audio-clock progress, nonzero monitor output, Python preview WebSocket count, page errors, and clean Stop teardown. This is a local architectural sanity check, not Railway billing evidence.
+
+### Lightweight Python/Browser comparison — Results
+
+- Local Chromium completed both two-minute Simple Drone sessions cleanly. Python audio clock: 119.995 seconds, monitor peak 0.0842, and one preview WebSocket. Browser Audio clock: 120.140 seconds, monitor peak 0.0215, and zero preview WebSockets. Both remained running for the full interval and stopped/closed cleanly; no page errors occurred.
+- This confirms the expected architectural difference while Browser Audio remains opt-in and Python remains fallback. It is not a Railway CPU/memory/egress measurement.
