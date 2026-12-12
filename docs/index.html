@@ -2221,7 +2221,7 @@ button:disabled {
             <option value="browser">Browser Audio</option>
           </select>
         </div>
-        <p id="playback-engine-note" role="status" style="padding:0 10px; font-size:11px; color:var(--text-dim)">Browser Audio previews supported presets and edits. Other settings use Python.</p>
+        <p id="playback-engine-note" role="status" style="padding:0 10px; font-size:11px; color:var(--text-dim)">Browser Audio supports presets, edits, morphing and WAV downloads. Other settings use Python.</p>
       </div>
       <div class="settings-divider"></div>
       <div class="settings-row">
@@ -8001,7 +8001,7 @@ let browserPreset = null;
 let browserSession = null;
 let playbackGeneration = 0;
 let browserCustomSeed = false;
-const browserAudioHint = 'Browser Audio previews supported presets and edits. Other settings use Python.';
+const browserAudioHint = 'Browser Audio supports presets, edits, morphing and WAV downloads. Other settings use Python.';
 
 // Share only metadata between auditions and the editor. Never retain decoded audio here.
 const browserConfigCache = new Map();
@@ -8240,13 +8240,7 @@ function changePlaybackSeed() {
 }
 
 async function doPreview(options = {}) {
-  if (_morphingActive()) {
-    if ($('playback-engine').value === 'browser') {
-      $('playback-engine').value = 'python';
-      $('playback-engine-note').textContent = 'Journeys use Python playback.';
-    }
-    return doJourneyStream();
-  }
+  if (_morphingActive()) return doJourneyStream();
   if (options.reconnect || $('playback-engine').value !== 'browser') return doServerPreview(options);
   const preset = eligibleBrowserPreset();
   const explicitSeed = Number.isFinite(options.seed);
@@ -8523,6 +8517,8 @@ async function doServerPreview(options = {}) {
 
 function stopAudio() {
   playbackGeneration++;
+  journeyController?.abort();
+  journeyController = null;
   const previousBrowser = browserSession;
   browserSession = null;
   if (previousBrowser) {
@@ -8543,6 +8539,7 @@ function stopAudio() {
   }
   _wsReconnects  = 0;
   _currentMorphingStep = -1;  // reset morphing step highlight
+  _updateMorphingStepHighlight();
   stopCtxKeepAlive();
   stopMeterPolling();
   stopAurora();
@@ -11900,7 +11897,7 @@ function init() {
   }
   engineSelect.addEventListener('change', () => {
     $('playback-engine-note').textContent = browserAudioHint;
-    if (browserSession || _previewWanted || _segPlaying) doPreview();
+    if (journeyController || browserSession || _previewWanted || _segPlaying) doPreview();
   });
   $('seed-value').addEventListener('change', changePlaybackSeed);
 
@@ -12277,16 +12274,13 @@ function _autoSource() {
 }
 
 function _journeyTotalSeconds() {
-  const { steps, loop } = currentJourney;
-  const n = steps.length;
-  let total = 0;
-  for (let i = 0; i < n; i++) {
-    total += (parseFloat(steps[i].holdMin) || 0) * 60;
-    if (i < n - 1 || (loop !== 'none' && n > 1)) {
-      total += (parseFloat(steps[i].morphMin) || 0) * 60;
-    }
+  const { steps, loop } = _journeyPayload(false);
+  if (steps.length > 1) {
+    if (loop === 'loop') steps.push({...steps[0], hold_s: 0});
+    if (loop === 'pingpong') steps.push(...steps.slice(0, -1).reverse());
   }
-  return total;
+  return steps.reduce((sum, step, i) =>
+    sum + step.hold_s + (i < steps.length - 1 ? step.morph_s : 0), 0);
 }
 
 function _journeyFmtDuration(secs) {
@@ -12517,19 +12511,21 @@ function renderJourneyCard() {
 }
 
 function _journeyPayload(preview) {
+  const input = $('seed-value').valueAsNumber;
+  const locked = $('seed-lock').dataset.state === '1' && Number.isInteger(input) && input >= 0 && input <= 99999;
   const fmt = preview ? 'ogg' : ($('format')?.value || 'mp3');
   return {
     steps: currentJourney.steps
       .filter(s => s.presetPath)
       .map(s => ({
         preset_path: s.presetPath,
-        params: s.presetParams || null,   // full params with edited automation
-        hold_s: (parseFloat(s.holdMin) || 0) * 60,
-        morph_s: (parseFloat(s.morphMin) || 0) * 60,
+        params: s.presetParams ? JSON.parse(JSON.stringify(s.presetParams)) : null,
+        hold_s: Math.max(0, (parseFloat(s.holdMin) || 0) * 60),
+        morph_s: +s.morphMin > 0 ? Math.max(3, +s.morphMin * 60) : 0,
       })),
     loop: currentJourney.loop,
     format: fmt,
-    seed: currentSeed,
+    seed: locked ? input : currentSeed,
     preview: !!preview,
   };
 }
@@ -12551,6 +12547,72 @@ async function _browserJourneySteps() {
   return result;
 }
 
+let journeyController = null;
+
+async function browserJourney(payload, controller, context, output, callbacks) {
+  const {runJourney, stepAutomation} = await import('/browser-audio/journey-client.mjs');
+  const loaded = new Map();
+  async function resolveStep(step) {
+    const path = step.preset_path;
+    if (!loaded.has(path)) {
+      loaded.set(path, await api('/api/preset/load?path=' + encodeURIComponent(path), {signal: controller.signal}));
+    }
+    const data = loaded.get(path);
+    const params = step.params || data.params;
+    const original = JSON.stringify(params) === JSON.stringify(data.params);
+    let config = original && data.browser_live;
+    if (!config && params) {
+      const {base, apply} = stepAutomation(params);
+      const validated = await browserCustomConfig(base);
+      if (validated) config = apply(validated);
+    }
+    if (!config) throw Error('Unsupported journey preset');
+    return {config, mix: browserLayerMix(params)};
+  }
+  return runJourney(payload, resolveStep, controller.signal, callbacks, context, output);
+}
+
+async function playBrowserJourney(payload) {
+  const rows = currentJourney.steps.flatMap((step, i) => step.presetPath ? [i] : []);
+  const controller = journeyController = new AbortController();
+  setStatus('Preparing Browser Audio journey…');
+  setLiveIndicator(true);
+  try {
+    const context = streamingCtx = new AudioContext();
+    const analyser = startSpectrum(context);
+    analyser.connect(monitorInputFor(context));
+    await context.resume();
+    if (controller.signal.aborted) return;
+    await browserJourney(payload, controller, context, analyser, {
+      step(index) {
+        _currentMorphingStep = rows[index];
+        _updateMorphingStepHighlight();
+      },
+      started() {
+        isStreaming = true;
+        currentSeed = payload.seed;
+        drawSpectrum();
+        startAurora();
+        setLiveIndicator(false);
+        setStatus('▶ Browser Audio journey · seed ' + currentSeed);
+        registerAudioPlaybackStarted('journey', payload.preview ? 'journey_preview' : 'journey_stream');
+        trackUsage('journey_action', {action: payload.preview ? 'preview' : 'stream', engine: 'browser'});
+      },
+    });
+    if (controller.signal.aborted) return;
+    stopAudio();
+    setStatus('Journey complete');
+    maybeShowSupportPrompt('listening');
+  } catch (error) {
+    if (controller.signal.aborted) return;
+    console.warn('[browser journey] falling back to Python', error);
+    stopAudio();
+    $('playback-engine').value = 'python';
+    $('playback-engine-note').textContent = 'Browser journey unavailable. Using Python.';
+    return payload.preview ? doJourneyPreview() : doJourneyStream();
+  }
+}
+
 let _journeyPreviewCtx = null;
 
 async function doJourneyPreview() {
@@ -12564,6 +12626,7 @@ async function doJourneyPreview() {
   audioStartTracked = false;
   markAudioStartRequested();
   registerPlaybackRequested('rendered');
+  if ($('playback-engine').value === 'browser') return playBrowserJourney(payload);
   setStatus('Rendering journey preview…');
   let failureStage = 'network';
   try {
@@ -12581,7 +12644,7 @@ async function doJourneyPreview() {
         source.buffer = audioBuf;
         source.connect(monitorInputFor(ctx));
         source.start();
-        registerAudioPlaybackStarted('journey', 'browser_journey');
+        registerAudioPlaybackStarted('journey', payload.preview ? 'journey_preview' : 'journey_stream');
         trackUsage('journey_action', { action: 'preview', engine: 'browser' });
         addSupportUnits(audioBuf.duration / 60);
         setStatus('▶ Playing Browser Audio journey preview…');
@@ -12649,6 +12712,7 @@ async function doJourneyPreview() {
 }
 
 async function doJourneyRender() {
+  if (browserRender) return;
   const payload = _journeyPayload(false);
   if (!payload.steps.length) { setStatus('Add at least one preset to render'); return; }
   trackFeatureUsed('journey');
@@ -12664,12 +12728,20 @@ async function doJourneyRender() {
     setProgress(Math.min((elapsed / estChunks) * 85, 85));
   }, 1000);
   try {
-    const browserSteps = payload.format === 'wav' ? await _browserJourneySteps() : null;
-    if (browserSteps) {
+    const local = payload.format === 'wav' && $('playback-engine').value === 'browser';
+    const browserSteps = !local && payload.format === 'wav' ? await _browserJourneySteps() : null;
+    if (local || browserSteps) {
+      const controller = browserRender = new AbortController();
       try {
-        const { renderBrowserJourneyWav } = await import('/browser-audio/playback.mjs');
-        const wav = await renderBrowserJourneyWav(browserSteps);
-        const blob = new Blob([wav], { type: 'audio/wav' });
+        let blob;
+        if (local) {
+          clearInterval(ticker);
+          blob = await browserJourney(payload, controller, null, null, {progress: setProgress});
+        } else {
+          const {renderBrowserJourneyWav} = await import('/browser-audio/playback.mjs');
+          blob = new Blob([await renderBrowserJourneyWav(browserSteps)], {type: 'audio/wav'});
+        }
+        controller.signal.throwIfAborted();
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -12684,8 +12756,16 @@ async function doJourneyRender() {
         setTimeout(() => setProgress(0), 3000);
         return;
       } catch (browserError) {
+        if (controller.signal.aborted) {
+          clearInterval(ticker);
+          setProgress(0);
+          setStatus('Journey export cancelled');
+          return;
+        }
         console.warn('[browser journey export] falling back to Python:', browserError);
         setStatus('Browser journey unavailable — using Python…');
+      } finally {
+        browserRender = null;
       }
     }
     const res = await fetch(apiUrl('/api/render-journey'), {
@@ -12733,6 +12813,8 @@ async function doJourneyStream() {
   audioStartTracked = false;
   markAudioStartRequested();
   registerPlaybackRequested('stream');
+
+  if ($('playback-engine').value === 'browser') return playBrowserJourney(_journeyPayload(false));
 
   // Re-use the exact same WS streaming infrastructure as doPreview(),
   // but connect to /ws/journey and send journey steps instead of preset params.
