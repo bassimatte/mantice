@@ -1,6 +1,6 @@
 const TAU = 2 * Math.PI;
 
-function fft(real, imag, inverse = false) {
+export function fft(real, imag, inverse = false) {
   const size = real.length;
   for (let i = 1, reversed = 0; i < size; i++) {
     let bit = size >> 1;

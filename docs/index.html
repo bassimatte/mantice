@@ -3351,7 +3351,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
       <button class="docs-close" id="render-info-close" aria-label="Close">✕</button>
     </div>
     <div class="render-info-body">
-      <p>You can render directly from the hosted website. For longer sessions, install Mantice: its local web interface and command-line renderer have no artificial high-resolution duration limit.</p>
+      <p>Choose Browser Audio in Settings to render supported standard WAV files on this device. Keep this tab open and press Stop to cancel a browser render. Unsupported settings use Python.</p>
       <div class="render-info-quality">
         <div><strong>Hosted website</strong>22.05 kHz / 16-bit standard<br>48 kHz / 24-bit Hi-Res up to 30 seconds</div>
         <div><strong>Local app</strong>Unrestricted web and CLI rendering<br>48 kHz / 24-bit Hi-Res</div>
@@ -3882,6 +3882,11 @@ function deferSupportPrompt(action = 'later') {
 }
 
 function stopAudioAndMaybeSupport() {
+  if (browserRender) {
+    browserRender.abort();
+    setStatus('Cancelling browser export…');
+    return;
+  }
   stopAudio();
   maybeShowSupportPrompt('listening');
 }
@@ -8053,8 +8058,8 @@ const browserEditChoices = {
   filter_type: ['off', 'lp', 'hp', 'bp', 'comb'], filter_lfo_shape: ['sine', 'triangle', 'square'],
 };
 
-function browserVoicePlan(params) {
-  const { base, live, id } = browserPreset;
+function browserVoicePlan(params, selected = browserPreset, forExport = false) {
+  const { base, live, id } = selected;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const inRange = (v, [min, max, integer]) => Number.isFinite(v) && v >= min && v <= max && (!integer || Number.isInteger(v));
   const mix = browserLayerMix(params);
@@ -8130,7 +8135,7 @@ function browserVoicePlan(params) {
     if (target && target.filter_type !== 'formant') delete config.initial.layers[i].formants;
   }
   // Keep the calibrated pilot and its in-place filter ramps for simple tone edits.
-  if (id && changes.every(([, field]) => typeof field === 'string' && field.startsWith('filter_')) &&
+  if (!forExport && id && changes.every(([, field]) => typeof field === 'string' && field.startsWith('filter_')) &&
       mix.every(c => ['off', 'lp', 'hp'].includes(c.filter_type))) {
     return { key: '[]', config: null, mix };
   }
@@ -8162,13 +8167,55 @@ function eligibleBrowserStandardExport(params = collectParams()) {
   return browserPreset;
 }
 
-function isStandardBrowserWav(data) {
-  if (!(data instanceof ArrayBuffer) || data.byteLength !== 44 + 661500 * 4) return false;
+let browserRender = null;
+function browserWavRequest(params, fmt, hires, balanced) {
+  if (fmt !== 'wav' || hires || !browserPreset || browserPreset.params !== currentParams ||
+      browserPreset.path !== currentPresetPath) return null;
+  const frames = Math.round(params.duration * 22050);
+  if (!Number.isSafeInteger(frames) || params.duration < 5 || 36 + frames * 4 > 0xffffffff ||
+      (!IS_LOCAL_WEB_INTERFACE && params.duration > 3600)) return null;
+  const inputSeed = $('seed-value').valueAsNumber;
+  const override = $('seed-lock').dataset.state === '1' && (browserCustomSeed || inputSeed !== 42);
+  const seed = override ? inputSeed : browserPreset.playedSeed ?? 42;
+  if (!Number.isInteger(seed) || seed < 0 || seed > (override ? 99999 : 0x7fffffff)) return null;
+  const referenceSeed = browserPreset.playedSeed === undefined || browserPreset.playedReference;
+  const fixed = referenceSeed && !override && balanced && eligibleBrowserStandardExport(params);
+  if (!fixed && $('playback-engine').value !== 'browser') return null;
+  return { selected: {...browserPreset}, fixed: fixed?.id, frames, seed, balanced };
+}
+
+async function browserWavBlob(request, params, signal) {
+  const { selected, fixed, frames, seed, balanced } = request;
+  let blob;
+  if (fixed) {
+    const { renderBrowserStandardWav } = await import('/browser-audio/playback.mjs');
+    blob = new Blob([await renderBrowserStandardWav(fixed)], { type: 'audio/wav' });
+  } else {
+    if (selected.custom && !selected.live) selected.live = await browserCustomConfig(selected.base);
+    if (!selected.live) throw new Error('Unsupported preset');
+    const plan = browserVoicePlan(params, selected, true);
+    if (!plan?.config) throw new Error('Unsupported edits');
+    plan.config.preset.duration = params.duration;
+    const { renderStandard } = await import('/browser-audio/export-client.mjs');
+    blob = await renderStandard(plan, seed, balanced, signal, percent => {
+      setProgress(percent);
+      setStatus(`Browser WAV ${percent}% · Stop to cancel`);
+    });
+  }
+  const data = await blob.slice(0, 44).arrayBuffer();
+  signal.throwIfAborted();
+  if (blob.size !== 44 + frames * 4 || !isStandardBrowserWav(data, frames)) throw new Error('Invalid WAV');
+  return blob;
+}
+
+function isStandardBrowserWav(data, frames) {
+  if (data.byteLength < 44) return false;
   const view = new DataView(data);
   return new TextDecoder().decode(new Uint8Array(data, 0, 4)) === 'RIFF' &&
     new TextDecoder().decode(new Uint8Array(data, 8, 4)) === 'WAVE' &&
     view.getUint16(22, true) === 2 && view.getUint32(24, true) === 22050 &&
-    view.getUint16(34, true) === 16 && view.getUint32(40, true) === 661500 * 4;
+    view.getUint32(4, true) === 36 + frames * 4 && view.getUint16(20, true) === 1 &&
+    view.getUint16(34, true) === 16 && view.getUint32(40, true) === frames * 4;
 }
 
 function usePythonFallback(reason, options = {}) {
@@ -8272,9 +8319,12 @@ async function doBrowserPreview(preset, requestedSeed) {
       preset.live = config;
     }
 
+    const initialPlan = currentBrowserPlan(collectParams());
     function started() {
       if (!active() || session.started) return;
       currentSeed = session.voice.seed;
+      preset.playedSeed = currentSeed;
+      preset.playedReference = requestedSeed === undefined && !initialPlan?.config;
       session.started = true;
       clearTimeout(session.timer);
       setLiveIndicator(false);
@@ -8282,7 +8332,7 @@ async function doBrowserPreview(preset, requestedSeed) {
       registerAudioPlaybackStarted(currentAnalyticsSource, 'stream');
     }
     session.voice = module.createEditableVoice(context, preset.id, analyser, { active, failed: fallback, started }, requestedSeed);
-    session.voice.update(currentBrowserPlan(collectParams()));
+    session.voice.update(initialPlan);
     if (!active()) return;
 
     drawSpectrum();
@@ -8672,6 +8722,7 @@ async function _fetchAndPlaySegment(isFirst, segmentSession) {
 
 
 async function doRender() {
+  if (browserRender) return;
   // If morphing is active, route to journey render
   if (_morphingActive()) { return doJourneyRender(); }
 
@@ -8687,14 +8738,17 @@ async function doRender() {
   // Stop any running preview
   stopAudio();
 
-  const browserExport = eligibleBrowserStandardExport(params);
+  const duration = params.duration;
+  const hires = $('hires-toggle').dataset.state === '1';
+  const fmt = $('format').value;
+  const settings = { normalize_loudness: $('normalize-loudness-toggle').dataset.state === '1' };
+  const browserExport = browserWavRequest(params, fmt, hires, settings.normalize_loudness);
+  const seed = browserExport?.seed ?? currentSeed;
   if (browserExport) {
+    browserRender = new AbortController();
     try {
       setStatus('RENDERING IN BROWSER…');
-      const { renderBrowserStandardWav } = await import('/browser-audio/playback.mjs');
-      const wav = await renderBrowserStandardWav(browserExport.id);
-      if (!isStandardBrowserWav(wav)) throw new Error('Browser export did not produce standard PCM-16 WAV');
-      const blob = new Blob([wav], { type: 'audio/wav' });
+      const blob = await browserWavBlob(browserExport, params, browserRender.signal);
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -8702,16 +8756,22 @@ async function doRender() {
       link.click();
       URL.revokeObjectURL(url);
       setStatus(`✓ Downloaded browser WAV (${(blob.size / (1024 * 1024)).toFixed(1)} MB)`);
-      trackUsage('render_completed', { format: 'wav', quality: 'standard', duration: 'short', normalized: 'on', engine: 'browser' });
+      trackUsage('render_completed', { format: 'wav', quality: 'standard', duration: analyticsDuration(duration),
+        normalized: settings.normalize_loudness ? 'on' : 'off', engine: 'browser' });
       return;
     } catch (error) {
+      if (browserRender.signal.aborted) {
+        setStatus('Browser export cancelled');
+        return;
+      }
       console.warn('[browser export] falling back to Python:', error);
       setStatus('Browser export unavailable — using Python…');
+    } finally {
+      browserRender = null;
+      setProgress(0);
     }
   }
 
-  const duration = parseFloat($('duration').value);
-  const hires = $('hires-toggle').dataset.state === '1';
   
   // Protect the hosted backend; local web renders use the user's own resources.
   if (!IS_LOCAL_WEB_INTERFACE && hires && duration > 30) {
@@ -8734,7 +8794,6 @@ async function doRender() {
     setStatus(`RENDERING ${duration}s… ${elapsed}s elapsed`);
   }, 1000);
 
-  const fmt = $('format').value;
   let renderPhase = 'request';
   // hires already declared above for validation
   try {
@@ -8744,8 +8803,7 @@ async function doRender() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          params, format: fmt, hires, seed: currentSeed,
-          normalize_loudness: $('normalize-loudness-toggle').dataset.state === '1',
+          params, format: fmt, hires, seed, ...settings,
         }),
       signal: controller.signal
     });
@@ -8826,7 +8884,7 @@ async function doRender() {
       format: String(fmt).toLowerCase(),
       quality: hires ? 'hires' : 'standard',
       duration: analyticsDuration(duration),
-      normalized: $('normalize-loudness-toggle').dataset.state === '1' ? 'on' : 'off',
+      normalized: settings.normalize_loudness ? 'on' : 'off',
     });
     addSupportUnits((duration / 60) * (hires ? 2 : 1));
     maybeShowSupportPrompt('render');

@@ -1,6 +1,6 @@
 import { encodePilotWav, renderGlacialPressure } from "./simple-drone.mjs";
 
-function prepareImpulse(context, source, kernel, trim) {
+export function prepareImpulse(context, source, kernel, trim) {
   if (source.sampleRate !== context.sampleRate * 2 || source.numberOfChannels !== 2) {
     throw new Error("The reverb impulse must be stereo at twice the export sample rate");
   }

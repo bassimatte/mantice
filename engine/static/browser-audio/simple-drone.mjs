@@ -5,7 +5,7 @@ import { createWavetableOscillator, prepareWavetableLayer } from "./wavetable-pi
 const TAU = 2 * Math.PI;
 const amplitude = (db) => 10 ** (db / 20);
 
-function cascade(sections, initialState, edge = 0) {
+export function cascade(sections, initialState, edge = 0) {
   const state = sections.map((_, index) =>
     initialState ? initialState[index].map((value) => value * edge) : [0, 0]
   );
@@ -588,7 +588,7 @@ function createPilotEngine(preset, initial, rate, enableTone = true) {
   };
 }
 
-function upsample(signal, kernel) {
+export function upsample(signal, kernel) {
   const output = new Float64Array(signal.length * 4);
   const center = (kernel.length - 1) / 2;
   for (let i = 0; i < output.length; i++) {
@@ -600,7 +600,7 @@ function upsample(signal, kernel) {
   return output;
 }
 
-function saturate(signal, amount, initial) {
+export function saturate(signal, amount, initial) {
   const kernel = initial.resampleKernel;
   const up = upsample(signal, kernel);
   const drive = 1 + 3 * amount;
@@ -762,12 +762,26 @@ export function encodePilotWav([left, right], initial) {
   }
   const gain = Math.min(loudnessGain(left, right, initial), amplitude(-1) / truePeak);
   const data = new ArrayBuffer(44 + frames * 4);
+  new Uint8Array(data).set(new Uint8Array(wavHeader(frames, rate)));
+  const wav = new DataView(data);
+  for (let i = 0; i < frames; i++) {
+    wav.setInt16(44 + i * 4, Math.floor(left[i] * gain * 32768), true);
+    wav.setInt16(46 + i * 4, Math.floor(right[i] * gain * 32768), true);
+  }
+  return data;
+}
+
+export function wavHeader(frames, rate) {
+  if (!Number.isSafeInteger(frames) || frames < 1 || frames * 4 + 36 > 0xffffffff) {
+    throw new RangeError("Invalid RIFF duration");
+  }
+  const data = new ArrayBuffer(44);
   const wav = new DataView(data);
   function tag(offset, value) {
     for (let i = 0; i < value.length; i++) wav.setUint8(offset + i, value.charCodeAt(i));
   }
   tag(0, "RIFF");
-  wav.setUint32(4, data.byteLength - 8, true);
+  wav.setUint32(4, 36 + frames * 4, true);
   tag(8, "WAVEfmt ");
   wav.setUint32(16, 16, true);
   wav.setUint16(20, 1, true);
@@ -778,9 +792,5 @@ export function encodePilotWav([left, right], initial) {
   wav.setUint16(34, 16, true);
   tag(36, "data");
   wav.setUint32(40, frames * 4, true);
-  for (let i = 0; i < frames; i++) {
-    wav.setInt16(44 + i * 4, Math.floor(left[i] * gain * 32768), true);
-    wav.setInt16(46 + i * 4, Math.floor(right[i] * gain * 32768), true);
-  }
   return data;
 }
