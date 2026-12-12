@@ -323,7 +323,7 @@ function createLayer(cfg, initial, rate, enableTone = true) {
   return {
     render,
     setMix(control, immediate) {
-      if (enableTone && (filterConfig.filter_type !== control.filter_type || filterConfig.filter_cutoff !== control.filter_cutoff ||
+      if (enableTone && !initial.catalog && (filterConfig.filter_type !== control.filter_type || filterConfig.filter_cutoff !== control.filter_cutoff ||
           filterConfig.filter_lfo_rate !== control.filter_lfo_rate || filterConfig.filter_lfo_depth !== control.filter_lfo_depth ||
           filterConfig.filter_lfo_shape !== control.filter_lfo_shape)) {
         filterConfig = control;
@@ -528,7 +528,7 @@ function createPilotEngine(preset, initial, rate, enableTone = true) {
             !Number.isFinite(control.volume_db) || control.volume_db < -60 || control.volume_db > 6 ||
             !Number.isFinite(control.pan) || Math.abs(control.pan) > 1 ||
             !Number.isFinite(control.width) || control.width < 0 || control.width > 2 ||
-            !["off", "lp", "hp"].includes(control.filter_type) ||
+            !["off", "lp", "hp", "lowpass", "bp", "comb", "formant"].includes(control.filter_type) ||
             !Number.isFinite(control.filter_cutoff) || control.filter_cutoff < 20 || control.filter_cutoff > 20000 ||
             !Number.isFinite(control.filter_lfo_rate) || control.filter_lfo_rate < 0 || control.filter_lfo_rate > 4 ||
             !Number.isFinite(control.filter_lfo_depth) || control.filter_lfo_depth < 0 || control.filter_lfo_depth > 1 ||

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { readFile } = require('node:fs/promises');
 const { join } = require('node:path');
-const root = 'http://127.0.0.1:8913';
+const root = 'http://127.0.0.1:' + (process.env.MANTICE_TEST_PORT || 8913);
 // Original Chromium pilot WAVs, before integration into the main interface.
 const references = {
   'Simple Drone': '3fdf4cb6fdacbafcc359bbfb23a2a4c2cb2cc1a17973554e325b6363b40a6207',

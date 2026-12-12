@@ -123,15 +123,109 @@ function getAssets(presetId) {
   return assetsByPreset.get(presetId);
 }
 
-export async function startBrowserVoice(context, presetId, destination, callbacks, requestedSeed, config) {
+// A session owns all active, loading and fading voices. No decoded catalog assets
+// survive Stop, and a late worklet callback cannot resurrect a superseded edit.
+export function createEditableVoice(context, presetId, destination, callbacks, requestedSeed) {
+  const cache = { module: context.audioWorklet.addModule(workletUrl) };
+  const voices = new Set();
+  let current, pending, seed = requestedSeed;
+  const active = slot => voices.has(slot) && callbacks.active();
+  function dispose(slot) {
+    if (!voices.delete(slot)) return;
+    clearTimeout(slot.timer);
+    slot.voice?.stop();
+    slot.output.disconnect();
+  }
+  function failed(slot) {
+    if (active(slot) && (slot === pending || slot === current)) callbacks.failed();
+  }
+  function ready(slot) {
+    if (!active(slot) || pending !== slot) return;
+    clearTimeout(slot.timer);
+    const previous = current;
+    current = slot;
+    pending = null;
+    seed = slot.voice.seed;
+    const now = context.currentTime;
+    if (previous) {
+      const gain = previous.output.gain;
+      if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now);
+      else {
+        const level = gain.value;
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(level, now);
+      }
+      previous.output.gain.linearRampToValueAtTime(0, now + 0.05);
+      previous.timer = setTimeout(() => dispose(previous), 100);
+      slot.output.gain.setValueAtTime(0, now);
+      slot.output.gain.linearRampToValueAtTime(1, now + 0.05);
+    }
+    callbacks.started();
+  }
+  async function prepare(slot, config) {
+    try {
+      slot.voice = await startBrowserVoice(context, presetId, slot.output, {
+        active: () => active(slot),
+        layerMix: () => slot.mix,
+        started: () => ready(slot),
+        failed: () => failed(slot),
+      }, seed, config, cache);
+      if (!active(slot)) {
+        slot.voice?.stop();
+        return;
+      }
+      slot.timer = setTimeout(() => failed(slot), 2000);
+    } catch (error) {
+      if (active(slot)) console.warn("Browser Audio update failed", error);
+      failed(slot);
+    }
+  }
+  return {
+    get seed() { return seed; },
+    get key() { return current?.key; },
+    update(plan) {
+      if (!plan) return callbacks.failed();
+      if (pending && pending.key !== plan.key) {
+        dispose(pending);
+        pending = null;
+      }
+      const slot = pending || current;
+      if (slot?.key === plan.key) {
+        slot.mix = plan.mix;
+        slot.voice?.setMix(plan.mix);
+        return;
+      }
+      const output = context.createGain();
+      output.gain.value = current ? 0 : 1;
+      output.connect(destination);
+      pending = { key: plan.key, mix: plan.mix, output };
+      voices.add(pending);
+      void prepare(pending, plan.config);
+    },
+    stop() { for (const slot of voices) dispose(slot); },
+  };
+}
+
+async function startBrowserVoice(context, presetId, destination, callbacks, requestedSeed, config, cache) {
   const [assets] = await Promise.all([
-    config ? prepareCatalog(config, requestedSeed ?? config.preset.seed ?? 42, context.sampleRate)
+    config ? prepareCatalog(config, requestedSeed ?? config.preset.seed ?? 42, context.sampleRate, cache)
       : getAssets(presetId),
-    context.audioWorklet.addModule(workletUrl),
+    cache.module,
   ]);
   if (!callbacks.active()) return null;
   if (config && assets.reverb?.enabled) {
-    assets.impulseWav = await fetchAsset("/api/browser-audio/impulse/" + assets.reverb.space, "arrayBuffer");
+    const { space, decay_trim } = assets.reverb;
+    if (cache.space !== space) {
+      cache.space = space;
+      cache.wav = fetchAsset("/api/browser-audio/impulse/" + space, "arrayBuffer");
+      cache.impulse = null;
+    }
+    if (!cache.impulse || cache.trim !== decay_trim) {
+      cache.trim = decay_trim;
+      cache.impulse = cache.wav.then(wav => prepareLiveImpulse(wav.slice(0), decay_trim))
+        .then(buffer => matchImpulseRate(context, buffer));
+    }
+    assets.impulse = await cache.impulse;
   }
   const { initial, state, impulseWav, reverb } = assets;
   // decodeAudioData detaches its input. Keep the original for offline resampling.

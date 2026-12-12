@@ -1338,11 +1338,11 @@ async def load_preset_endpoint(path: str):
         browser_preset = _browser_audio_preset_id(path, params)
         if browser_preset:
             result["browser_audio"] = browser_preset
-        else:
-            try:
-                result["browser_live"] = _browser_live_config(path, params)
-            except (KeyError, TypeError, ValueError, OSError):
-                result["browser_live"] = None
+        # Pilots retain their fixed snapshot until a synthesis edit needs the catalog engine.
+        try:
+            result["browser_live"] = _browser_live_config(path, params)
+        except (KeyError, TypeError, ValueError, OSError):
+            result["browser_live"] = None
         return JSONResponse(result)
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=400)

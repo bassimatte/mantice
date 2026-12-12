@@ -54,7 +54,7 @@ function unison(cfg, seed, index) {
   return initializeWavetablePhases(cfg, { voices }, seed, index);
 }
 
-export async function prepareCatalog(config, seed, rate) {
+export async function prepareCatalog(config, seed, rate, cache = {}) {
   const { preset, initial } = config;
   const snapshot = { synthesis_constructor: { preset, seed } };
   const voices = initializePilotVoices(preset.layers, seed);
@@ -65,11 +65,11 @@ export async function prepareCatalog(config, seed, rate) {
   }));
   let state = { ...initial, layers, seed, catalog: true, curves: automation(preset.automation, seed) };
   if (preset.layers.some(l => l.type === "wavetable")) {
-    const tables = await decodePilotWavetables(snapshot, import.meta.url);
+    const tables = await (cache.tables ??= decodePilotWavetables(snapshot, import.meta.url));
     state = prepareTremorState(snapshot, state, tables, rate);
   }
   if (preset.layers.some(l => l.type === "granular")) {
-    const samples = await decodeGrainSamples(snapshot, import.meta.url);
+    const samples = await (cache.samples ??= decodeGrainSamples(snapshot, import.meta.url));
     state = prepareGrainState(snapshot, state, samples);
   }
   return { snapshot, initial, state, reverb: preset.reverb };

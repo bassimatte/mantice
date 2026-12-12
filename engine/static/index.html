@@ -4286,9 +4286,11 @@ async function loadPreset(path, el, analyticsOptions = {}) {
   applyParamsToUI(currentParams);
   if (!isStreaming) stopAurora();  // don't kill waveform if audio is still playing
   markClean();
-  browserPreset = data.browser_audio
-    ? { id: data.browser_audio, path, params: currentParams, exportSignature: browserExportSignature(collectParams()), signature: browserPresetSignature(collectParams()) }
-    : data.browser_live ? { live: data.browser_live, path, params: currentParams, signature: JSON.stringify(collectParams()) } : null;
+  const base = collectParams();
+  browserPreset = data.browser_audio || data.browser_live ? {
+    id: data.browser_audio, live: data.browser_live, path, params: currentParams, base,
+    exportSignature: browserExportSignature(base),
+  } : null;
   undoStack.length = 0;
   redoStack.length = 0;
   const presetEntry = allPresets.find(preset => preset.path === path);
@@ -7485,17 +7487,13 @@ function doUndo() {
   redoStack.push(JSON.stringify(currentParams));
   const prev = JSON.parse(undoStack.pop());
   const activeBrowser = browserSession && browserPreset?.params === currentParams;
-  if (activeBrowser) browserPreset.params = prev;
+  if (browserPreset && browserPreset.params === currentParams) browserPreset.params = prev;
   currentParams = prev;
   if (activeBrowser) browserSession.params = currentParams;
   applyParamsToUI(currentParams);
   setStatus('UNDO');
   markDirty();
-  if (activeBrowser) {
-    const eligible = eligibleBrowserPreset(currentParams);
-    if (eligible) browserSession.voice?.setMix(browserLayerMix(currentParams));
-    else usePythonFallback('Edited settings use Python playback.');
-  }
+  if (activeBrowser) liveReload();
 }
 
 function doRedo() {
@@ -7503,17 +7501,13 @@ function doRedo() {
   undoStack.push(JSON.stringify(currentParams));
   const next = JSON.parse(redoStack.pop());
   const activeBrowser = browserSession && browserPreset?.params === currentParams;
-  if (activeBrowser) browserPreset.params = next;
+  if (browserPreset && browserPreset.params === currentParams) browserPreset.params = next;
   currentParams = next;
   if (activeBrowser) browserSession.params = currentParams;
   applyParamsToUI(currentParams);
   setStatus('REDO');
   markDirty();
-  if (activeBrowser) {
-    const eligible = eligibleBrowserPreset(currentParams);
-    if (eligible) browserSession.voice?.setMix(browserLayerMix(currentParams));
-    else usePythonFallback('Edited settings use Python playback.');
-  }
+  if (activeBrowser) liveReload();
 }
 
 // ── Dirty Indicator ──────────────────────────────────────────────────────────
@@ -7651,8 +7645,9 @@ function liveReload(crossfadeOverride = null) {
   }
   if (browserSession) {
     const params = collectParams();
-    if (!eligibleBrowserPreset(params)) usePythonFallback('Edited settings use Python playback.');
-    else browserSession.voice?.setMix(browserLayerMix(params));
+    const plan = currentBrowserPlan(params);
+    if (!plan) usePythonFallback('Edited settings use Python playback.', {seed: browserSession.voice?.seed});
+    else browserSession.voice?.update(plan);
     return;
   }
   if (ws && ws.readyState === WebSocket.OPEN && isStreaming) {
@@ -8008,32 +8003,119 @@ function browserLayerMix(params) {
   }));
 }
 
-function browserPresetSignature(params) {
-  if (!params) return null;
-  const layers = params.layers.map(({
-    muted, volume_db, pan, width, filter_type, filter_cutoff,
-    filter_lfo_rate, filter_lfo_depth, filter_lfo_shape, ...layer
-  }) => layer);
-  return JSON.stringify({ ...params, layers });
+// Only fields with a corresponding implementation in the browser may change.
+const browserEditRanges = {
+  root: [1, 20000], voices: [1, 64, true], fm_index: [0, 20], drift: [0, 1],
+  harmonics: [1, 16, true], harmonic_decay: [0, 1], noise_amount: [0, 1],
+  spread: [0, 2], blend: [0, 1], detune_cents: [0, 100], sub_mix: [0, 1],
+  elevation: [-90, 90], elevation_speed: [0, 5], elevation_range: [0, 180],
+  chorus_mix: [0, 1], chorus_depth: [0, 0.1], chorus_rate: [0, 20], chorus_voices: [1, 12, true],
+  flanger_wet: [0, 1], flanger_rate: [0, 20], flanger_depth: [0, 1], flanger_feedback: [-0.99, 0.99],
+  grain_size: [1, 2000], density: [0.1, 200], pitch_spread: [0, 24], position: [0, 1],
+  scatter: [0, 1], stereo_width: [0, 1], pitch_semitones: [-48, 48], position_chaos: [0, 1],
+  wavetable_position: [0, 1], wavetable_scan_start: [0, 1], wavetable_scan_end: [0, 1],
+  wavetable_scan_rate: [0, 100], wavetable_tremor_amount: [0, 255], wavetable_tremor_rate: [0, 5],
+  wavetable_detune_cents: [0, 50], wavetable_unison_blend: [0, 1], wavetable_unison_spread: [0, 1],
+  filter_cutoff: [20, 20000], filter_lfo_rate: [0, 4], filter_lfo_depth: [0, 1],
+};
+const browserEditChoices = {
+  waveform: ['saw', 'triangle', 'square'], noise_color: ['pink', 'brown', 'white'],
+  elevation_motion: ['float', 'static', 'rise', 'breathe'],
+  pitch_mode: ['resample', 'stretch', 'energetic'], position_mode: ['linear', 'random'],
+  filter_type: ['off', 'lp', 'hp', 'bp', 'comb'], filter_lfo_shape: ['sine', 'triangle', 'square'],
+};
+
+function browserVoicePlan(params) {
+  const { base, live, id } = browserPreset;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const inRange = (v, [min, max, integer]) => Number.isFinite(v) && v >= min && v <= max && (!integer || Number.isInteger(v));
+  const mix = browserLayerMix(params);
+  const config = live && structuredClone(live);
+  const changes = [];
+  if (params.layers.length !== base.layers.length) return null;
+  for (const key of new Set([...Object.keys(params), ...Object.keys(base)])) {
+    if (key === 'layers' || same(params[key], base[key])) continue;
+    if (!config) return null;
+    const value = params[key];
+    if (key === 'saturation' && inRange(value, [0, 1])) config.preset.saturation = value;
+    else if (key === 'duration' && inRange(value, [1, 86400])) config.preset.duration = value;
+    else if (key === 'earth' && typeof value.enabled === 'boolean' && inRange(value.pressure, [0, 1]) &&
+        same({...value, pressure: base.earth.pressure, enabled: base.earth.enabled}, base.earth)) {
+      config.preset.earth = value.enabled ? value : null;
+    } else if (key === 'air' && typeof value.enabled === 'boolean' && inRange(value.intensity, [0, 0.5]) &&
+        same({...value, intensity: base.air.intensity, enabled: base.air.enabled}, base.air)) {
+      config.preset.air = value.enabled ? value : null;
+    } else if (key === 'reverb' && typeof value.enabled === 'boolean' &&
+        !(config.preset.automation?.reverb_mix?.enabled && value.mix !== base.reverb.mix) &&
+        ['plate', 'hall', 'cave', 'cathedral', 'infinite'].includes(value.space) &&
+        inRange(value.mix, [0, 1]) && inRange(value.decay_trim, [0, 1]) &&
+        inRange(value.pre_delay_ms, [0, 500]) && inRange(value.modulation_depth, [0, 1])) {
+      config.preset.reverb = value.enabled ? value : null;
+    } else if (key === 'binaural' && typeof value.enabled === 'boolean' &&
+        !(config.preset.automation?.binaural_beat_hz?.enabled && value.beat_hz !== base.binaural.beat_hz) &&
+        ['carrier', 'detune'].includes(value.method) && inRange(value.beat_hz, [0, 100]) &&
+        inRange(value.carrier_hz, [1, 2000]) && inRange(value.carrier_amplitude, [0, 1])) {
+      config.preset.binaural = value.enabled ? value : null;
+    } else if (key === 'master') {
+      const ranges = {
+        comp_threshold_db: [-40, 0], comp_ratio: [1, 20], comp_attack_ms: [1, 500],
+        comp_release_ms: [10, 2000], comp_knee_db: [0, 12], comp_makeup_db: [-6, 12],
+        output_gain_db: [-6, 12],
+      };
+      for (const field of Object.keys(base.master)) {
+        if (value[field] === base.master[field]) continue;
+        if (!ranges[field] || !inRange(value[field], ranges[field])) return null;
+        if (field === 'output_gain_db') config.preset.master.output_gain_db = value[field];
+        else config.preset.master.comp[field.slice(5)] = value[field];
+      }
+    } else return null;
+    changes.push([key, value]);
+  }
+  for (const [i, layer] of params.layers.entries()) {
+    const original = base.layers[i];
+    const target = config?.preset.layers[i];
+    const control = mix[i];
+    if (!inRange(control.volume_db, [-60, 6]) || !inRange(control.pan, [-1, 1]) ||
+        !inRange(control.width, [0, 2])) return null;
+    for (const key of new Set([...Object.keys(original), ...Object.keys(layer)])) {
+      const value = layer[key];
+      if (same(value, original[key]) || ['rootSnap', 'muted', 'volume_db', 'pan', 'width'].includes(key)) continue;
+      const automated = {filter_lfo_rate: 'lfo_rate', position: 'granular_position'}[key] || key;
+      if (!target || target.automation?.[automated]?.enabled) return null;
+      if (Object.hasOwn(browserEditRanges, key) && inRange(value, browserEditRanges[key]) ||
+          Object.hasOwn(browserEditChoices, key) && browserEditChoices[key].includes(value)) {
+        target[key] = value;
+      } else if (key === 'spatial_motion' && inRange(value.speed, [0, 10]) &&
+          ['static', 'drift', 'orbit', 'pendulum', 'spiral'].includes(value.trajectory_x) &&
+          ['center', 'front_left', 'front_right', 'rear_left', 'rear_right'].includes(value.quadrant) &&
+          value.trajectory_y === original.spatial_motion.trajectory_y) {
+        target.speed = value.speed;
+        target.quadrant = value.quadrant;
+        target.trajectory_x = value.trajectory_x;
+      } else return null;
+      changes.push([i, key, value]);
+    }
+    if (target?.type === 'granular') {
+      config.initial.layers[i].pitchRatio *= target.root / live.preset.layers[i].root *
+        2 ** ((target.pitch_semitones - live.preset.layers[i].pitch_semitones) / 12);
+    }
+    if (target && target.filter_type !== 'formant') delete config.initial.layers[i].formants;
+  }
+  // Keep the calibrated pilot and its in-place filter ramps for simple tone edits.
+  if (id && changes.every(([, field]) => typeof field === 'string' && field.startsWith('filter_')) &&
+      mix.every(c => ['off', 'lp', 'hp'].includes(c.filter_type))) {
+    return { key: '[]', config: null, mix };
+  }
+  return { key: JSON.stringify(changes), config, mix };
+}
+
+function currentBrowserPlan(params) {
+  if (!browserPreset || browserPreset.params !== currentParams || browserPreset.path !== currentPresetPath) return null;
+  return browserVoicePlan(params);
 }
 
 function eligibleBrowserPreset(params = collectParams()) {
-  if (!browserPreset || browserPreset.params !== currentParams || browserPreset.path !== currentPresetPath) {
-    return null;
-  }
-  if (browserPreset.live) return browserPreset.signature === JSON.stringify(params) ? browserPreset : null;
-  if (browserPreset.signature !== browserPresetSignature(params)) return null;
-  return browserLayerMix(params).every(({
-    volume_db, pan, width, filter_type, filter_cutoff, filter_lfo_rate, filter_lfo_depth, filter_lfo_shape,
-  }) =>
-    Number.isFinite(volume_db) && volume_db >= -60 && volume_db <= 6 &&
-    Number.isFinite(pan) && Math.abs(pan) <= 1 &&
-    Number.isFinite(width) && width >= 0 && width <= 2 &&
-    ['off', 'lp', 'hp'].includes(filter_type) &&
-    Number.isFinite(filter_cutoff) && filter_cutoff >= 20 && filter_cutoff <= 20000 &&
-    Number.isFinite(filter_lfo_rate) && filter_lfo_rate >= 0 && filter_lfo_rate <= 4 &&
-    Number.isFinite(filter_lfo_depth) && filter_lfo_depth >= 0 && filter_lfo_depth <= 1 &&
-    ['sine', 'triangle', 'square'].includes(filter_lfo_shape)) ? browserPreset : null;
+  return currentBrowserPlan(params) ? browserPreset : null;
 }
 
 function browserExportSignature(params) {
@@ -8154,21 +8236,17 @@ async function doBrowserPreview(preset, requestedSeed) {
 
     function started() {
       if (!active() || session.started) return;
+      currentSeed = session.voice.seed;
       session.started = true;
       clearTimeout(session.timer);
       setLiveIndicator(false);
       showState();
       registerAudioPlaybackStarted(currentAnalyticsSource, 'stream');
     }
-    session.voice = await module.startBrowserVoice(context, preset.id, analyser, {
-      active,
-      layerMix: () => preset.live ? undefined : browserLayerMix(collectParams()),
-      failed: fallback,
-      started,
-    }, requestedSeed, preset.live);
+    session.voice = module.createEditableVoice(context, preset.id, analyser, { active, failed: fallback, started }, requestedSeed);
+    session.voice.update(currentBrowserPlan(collectParams()));
     if (!active()) return;
-    currentSeed = session.voice.seed;
-    if (!session.started) session.timer = setTimeout(fallback, 2000);
+
     drawSpectrum();
     startAurora();
   } catch (error) {
@@ -11799,7 +11877,18 @@ function init() {
 
   // Binaural method radio
   document.querySelectorAll('input[name="binaural-method"]').forEach(r => {
-    r.addEventListener('change', () => { pushUndo(); updateBinauralUI(); markDirty(); });
+    r.addEventListener('change', () => {
+      pushUndo();
+      if (currentParams) currentParams.binaural.method = r.value;
+      updateBinauralUI();
+      markDirty();
+    });
+  });
+  $('reverb-space').addEventListener('change', () => {
+    if (!currentParams) return;
+    pushUndo();
+    currentParams.reverb.space = $('reverb-space').value;
+    markDirty();
   });
 
   // Shimmer pitch dropdown
@@ -11809,6 +11898,12 @@ function init() {
   function linkSlider(sliderId, valId, formatter) {
     const handler = () => {
       $(valId).textContent = formatter($(sliderId).value);
+      if (currentParams && browserPreset?.params === currentParams && $('playback-engine').value === 'browser') {
+        const key = sliderId.split('-')[0];
+        const field = ['binaural', 'reverb', 'earth', 'air', 'saturation'].includes(key) ? key
+          : ['comp', 'output', 'eq'].includes(key) ? 'master' : null;
+        if (field) currentParams[field] = collectParams()[field];
+      }
       updateBinauralUI();
       markDirty();
     };

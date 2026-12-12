@@ -31,7 +31,7 @@ async function verify() {
       const result = await page.evaluate(async path => {
         await loadPreset(path, null, {track: false});
         if (!eligibleBrowserPreset()) return 'ineligible';
-        if (browserPreset.live && eligibleBrowserStandardExport(collectParams())) return 'unexpected export';
+        if (!browserPreset.id && eligibleBrowserStandardExport(collectParams())) return 'unexpected export';
         await doPreview({seed: 42});
         const context = browserSession?.context;
         if (!context) return 'startup failed';
@@ -45,6 +45,19 @@ async function verify() {
           if (i >= 7 && browserSession?.started && isStreaming && peak > 1e-6) break;
         }
         const ok = browserSession?.started && isStreaming && currentSeed === 42 && Number.isFinite(peak) && peak > 1e-6;
+        if (ok) {
+          const voice = browserSession.voice;
+          const initial = voice.key;
+          currentParams.layers[0].root *= 1.05;
+          liveReload();
+          for (let i = 0; i < 160 && browserSession && voice.key === initial; i++) {
+            await new Promise(resolve => setTimeout(resolve, 25));
+          }
+          if (voice.key === initial || browserSession?.context !== context || voice.seed !== 42) return 'edit failed';
+          await new Promise(resolve => setTimeout(resolve, 150));
+          meter.getFloatTimeDomainData(data);
+          if (!data.every(Number.isFinite) || !data.some(x => Math.abs(x) > 1e-7)) return 'silent edit';
+        }
         stopAudio();
         for (let i = 0; i < 50 && context.state !== 'closed'; i++) {
           await new Promise(resolve => setTimeout(resolve, 10));
@@ -60,18 +73,23 @@ async function verify() {
     console.log(presets.length, 'passed, preview sockets', streams);
     const edit = presets.find(p => p.name === 'Abyssal Dread');
     await page.evaluate(path => loadPreset(path, null, {track: false}), edit.path);
+    await page.evaluate(() => doPreview({seed: 719}));
+    await page.waitForFunction(() => browserSession?.started);
+    const previous = await page.evaluateHandle(() => browserSession.context);
     const socket = page.waitForEvent('websocket', ws => ws.url().endsWith('/ws/preview'));
-    await page.evaluate(async () => {
+    await page.evaluate(() => {
       if (!browserPreset.live) throw new Error('Expected catalog preset');
-      currentParams.layers[0].root += 1;
-      await doPreview();
+      currentParams.layers[0].phaser_wet = 0.4;
+      liveReload();
     });
     await socket;
+    await page.waitForFunction(c => c.state === 'closed' && !browserSession, previous);
+    assert.equal(await page.evaluate(() => currentSeed), 719);
     assert.equal(await page.locator('#playback-engine').inputValue(), 'python');
     await page.evaluate(() => stopAudio());
     assert.equal(streams, 1);
     assert.deepEqual(errors, []);
-    console.log('Edited preset fell back to Python');
+    console.log('Unsupported phaser edit fell back to Python');
   } finally { await browser.close(); }
 }
 verify().catch(error => { console.error(error); process.exitCode = 1; });
