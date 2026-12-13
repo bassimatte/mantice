@@ -650,3 +650,5 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 
 - Result 6. Committed and pushed 9c02a86 to dev. The mantice-dev deployment completed successfully, /api/version reports 9c02a86, and /api/presets returns 128 entries. Main and production were unchanged.
 - Next step. Implement the nine journey-only automation controls that still use the narrower stepAutomation allowlist, then verify journey playback and export without enabling shared-preset writes.
+
+- Plan 7. Promote the verified e6f84b3 dev tip to main after confirming the dev worktree is clean and origin/main remains at f0a7a5f. Push the documentation update to dev, then fast-forward main to the same commit. Check the resulting branch SHAs and production deployment status.
