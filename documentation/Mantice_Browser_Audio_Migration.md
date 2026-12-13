@@ -666,3 +666,6 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 - Next step. Compare journey outputs against the Python reference for the nine newly supported controls, then decide whether to promote this journey release to main.
 
 - Plan 8. Promote the verified 5d40452 journey release from dev to main after confirming the dev deployment SHA and clean worktree. Push the documentation plan to dev, fast-forward main to the same commit, then check both Railway deployment statuses and served SHAs.
+
+- Result 8. Pushed 362ef98 to dev and main. Both mantice-dev and mantice deployments succeeded, and the served version endpoint reports 362ef98.
+- Next step. Run fixed-seed journey comparisons against the Python reference for the nine newly supported controls, documenting any intentional DSP differences before changing the production default again.
