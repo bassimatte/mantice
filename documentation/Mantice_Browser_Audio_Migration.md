@@ -647,3 +647,6 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 
 - Result 5. The live combined curve test passes after moving the post effect worklet before the reverb graph and handling mono or stereo input explicitly. The dynamic filter cutoff and binaural beat rate paths were corrected. All 16 controls changed fixed-seed exported PCM, seeded walk and endpoint tests passed, Save As and invalid-curve tests passed, and the full 138-test Python suite plus browser catalog, journey and format suites passed.
 - Plan 6. Commit the verified automation implementation and push only the current dev branch. Confirm the remote SHA and mantice-dev deployment status and version endpoint. Keep main unchanged.
+
+- Result 6. Committed and pushed 9c02a86 to dev. The mantice-dev deployment completed successfully, /api/version reports 9c02a86, and /api/presets returns 128 entries. Main and production were unchanged.
+- Next step. Implement the nine journey-only automation controls that still use the narrower stepAutomation allowlist, then verify journey playback and export without enabling shared-preset writes.
