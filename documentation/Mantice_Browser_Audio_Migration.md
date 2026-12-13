@@ -652,3 +652,6 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 - Next step. Implement the nine journey-only automation controls that still use the narrower stepAutomation allowlist, then verify journey playback and export without enabling shared-preset writes.
 
 - Plan 7. Promote the verified e6f84b3 dev tip to main after confirming the dev worktree is clean and origin/main remains at f0a7a5f. Push the documentation update to dev, then fast-forward main to the same commit. Check the resulting branch SHAs and production deployment status.
+
+- Result 7. Pushed 3adf54b to both dev and main. The main mantice deployment and mantice-dev deployment both reported success for that SHA. Production is now running the browser automation release.
+- Next step. Expand the journey automation allowlist to the remaining nine controls, beginning with Reverb Decay, Shimmer Wet, Air EQ, Output Gain, Saturation, Drive, Chorus Rate, Detune and Grain Position. Verify morphing, loops, exports and cancellation on dev before any further production change.
