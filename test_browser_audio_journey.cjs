@@ -70,11 +70,19 @@ async function verify() {
     assert.equal(await download('none', 5), first);
     assert.notEqual(await download('none', 5, 1), first);
     await page.evaluate(() => {
+      const params = currentJourney.steps[0].presetParams;
+      params.shimmer.wet = 0.45;
+      params.flanger.wet = 0.35;
+      Object.assign(params.layers[0], {phaser_wet: 0.6, distortion_drive: 0.5});
+    });
+    const effected = await download('none', 5);
+    assert.notEqual(effected, first);
+    await page.evaluate(() => {
       currentJourney.steps[0].presetParams.layers[0].automation = {volume_db:{
         enabled:true, breakpoints:[{t:0, value:-36}, {t:1, value:-6}],
       }};
     });
-    assert.notEqual(await download('none', 5), first);
+    assert.notEqual(await download('none', 5), effected);
     await download('loop', 8);
     await download('pingpong', 9);
     await page.evaluate(() => {

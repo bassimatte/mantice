@@ -279,8 +279,19 @@ async function startBrowserVoice(context, presetId, destination, callbacks, requ
   };
   node.addEventListener("processorerror", callbacks.failed, { once: true });
   try {
-    nodes = connectVoice(context, node, destination, decoded, reverb, state.liveReverbRmsGain,
-      state.curves?.reverb_mix, config?.preset.duration);
+    const {shimmer, flanger} = snapshot.synthesis_constructor.preset;
+    let output = destination;
+    if (shimmer?.wet > 0 || flanger?.wet > 0) {
+      output = new AudioWorkletNode(context, "mantice-post-effects", {
+        channelCount: 2, channelCountMode: "explicit", outputChannelCount: [2],
+        processorOptions: {shimmer, flanger},
+      });
+      nodes.push(output);
+      output.addEventListener("processorerror", callbacks.failed, {once: true});
+      output.connect(destination);
+    }
+    nodes.push(...connectVoice(context, node, output, decoded, reverb, state.liveReverbRmsGain,
+      state.curves?.reverb_mix, config?.preset.duration));
     return {
       stop,
       seed: processorState.seed,

@@ -1,3 +1,4 @@
+import { distortion, phaser, flanger as createFlanger } from "./effects.mjs";
 import { createGranularOscillator, createGrainRandom } from "./granular-pilot.mjs";
 // Fixed-seed browser synthesis for the pilot presets. State persists across render blocks.
 import { createWavetableOscillator, prepareWavetableLayer } from "./wavetable-pilot.mjs";
@@ -231,18 +232,11 @@ function createLayer(cfg, initial, rate, enableTone = true) {
       : cfg.type === "granular"
         ? createGranularOscillator(cfg, initial, rate)
         : createFmOscillator(cfg, initial, rate);
-  const flanger = initial.catalog && cfg.flanger_wet ? [0, 1].map(() => {
-    const buffer = new Float32Array(Math.ceil(rate * 0.012));
-    let feedback = 0;
-    return (value, frame, time) => {
-      const delay = rate * (0.0055 + 0.005 * cfg.flanger_depth * Math.sin(TAU * cfg.flanger_rate * time));
-      const pos = frame + buffer.length - delay;
-      const i = Math.floor(pos);
-      buffer[frame % buffer.length] = value + feedback * cfg.flanger_feedback;
-      feedback = buffer[i % buffer.length] * (1 - (pos - i)) + buffer[(i + 1) % buffer.length] * (pos - i);
-      return value + (feedback - value) * cfg.flanger_wet;
-    };
-  }) : null;
+  const drive = cfg.distortion_drive > 0 && distortion(cfg, rate);
+  const phaseShift = cfg.phaser_wet > 0 && phaser(cfg, rate);
+  const flanger = initial.catalog && cfg.flanger_wet && createFlanger({
+    wet: cfg.flanger_wet, rate: cfg.flanger_rate, depth: cfg.flanger_depth, feedback: cfg.flanger_feedback,
+  }, rate);
   const chorusL = createChorus(cfg, rate);
   const chorusR = createChorus(cfg, rate);
   const pair = new Float64Array(2);
@@ -293,6 +287,10 @@ function createLayer(cfg, initial, rate, enableTone = true) {
       tone?.(pair, frame);
     }
 
+    if (drive) {
+      pair[0] = drive[0](pair[0]);
+      pair[1] = drive[1](pair[1]);
+    }
     const phase = TAU * cfg.speed * time;
     let pan = basePan;
     if (cfg.trajectory_x === "drift") pan = pan + 0.12 * Math.sin(phase) + 0.08 * Math.sin(1.7 * phase);
@@ -316,8 +314,12 @@ function createLayer(cfg, initial, rate, enableTone = true) {
     }
     left = chorusL(left, time);
     right = chorusR(right, time);
-    const l = (flanger ? flanger[0](left, frame, time) : left) * mixGain;
-    const r = (flanger ? flanger[1](right, frame, time) : right) * mixGain;
+    if (flanger) {
+      left = flanger[0](left, frame, time);
+      right = flanger[1](right, frame, time);
+    }
+    const l = (phaseShift ? phaseShift[0](left, time) : left) * mixGain;
+    const r = (phaseShift ? phaseShift[1](right, time) : right) * mixGain;
     if (peaks) peaks[index] = Math.max(peaks[index], Math.abs(l), Math.abs(r));
     mix[0] += l;
     mix[1] += r;

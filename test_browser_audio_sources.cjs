@@ -141,7 +141,7 @@ async function verify() {
       assert.equal((await post('browser-audio/config', params)).ok, false);
     }
     const bad = structuredClone(fixture.params);
-    bad.layers[0].phaser_wet = 0.6;
+    bad.layers[0].phaser_wet = 1.6;
     assert.equal((await post('browser-audio/config', bad)).ok, false);
     await page.evaluate(params => auditionGalleryPreset({
       id: 'fallback', params, isCandidate: true, previewSeconds: 5,

@@ -53,3 +53,34 @@ test("chunked saturation, loudness and peak processing match a contiguous stereo
     assert.ok(Math.abs(reference[i] - actual[i]) <= 1, 'PCM mismatch at sample ' + i);
   }
 });
+
+import { distortion, globalEffects, phaser } from "./engine/static/browser-audio/effects.mjs";
+
+for (const rate of [22050, 44100, 48000]) {
+  test("stereo effects at " + rate + " Hz change audio without channel leakage", () => {
+    assert.equal(globalEffects({flanger:{wet:0}, shimmer:{wet:0}}, rate), null);
+    const processors = [
+      ...["soft", "hard"].map(distortion_type => distortion({distortion_type, distortion_drive:0.7}, rate)),
+      phaser({phaser_stages:12, phaser_wet:0.7, phaser_rate:2, phaser_center_hz:800,
+        phaser_depth:1, phaser_feedback:-0.95}, rate),
+      globalEffects({flanger:{rate:2, depth:1, feedback:0.8, wet:0.5}}, rate),
+      globalEffects({shimmer:{wet:1, pitch_semitones:12, feedback:0}}, rate),
+    ];
+    for (const [left, right] of processors) {
+      let difference = 0, power = 0, crossings = 0, previous = 0;
+      for (let i = 0; i < rate * 2; i++) {
+        const input = Math.sin(2 * Math.PI * 220 * i / rate);
+        const sample = left(input, i / rate);
+        assert.equal(right(0, i / rate), 0);
+        if (i >= rate) {
+          if (previous < 0 && sample >= 0) crossings++;
+          difference += (sample - input) ** 2;
+          power += sample ** 2;
+        }
+        previous = sample;
+      }
+      assert.ok(difference > 1 && power > 1 && Number.isFinite(power));
+      if (left === processors.at(-1)[0]) assert.ok(Math.abs(crossings - 440) < 6, crossings);
+    }
+  });
+}

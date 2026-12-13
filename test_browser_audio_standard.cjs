@@ -103,7 +103,7 @@ async function verify() {
       setToggle('hires-toggle', true);
       await doRender();
       setToggle('hires-toggle', false);
-      currentParams.layers[0].phaser_wet = 0.4;
+      currentParams.layers[0].phaser_wet = 1.4;
       await doRender();
     });
     assert.deepEqual(fallbacks, []);

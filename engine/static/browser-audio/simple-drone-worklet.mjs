@@ -1,3 +1,4 @@
+import { globalEffects } from "./effects.mjs";
 import {
   createCatalogEngine, createBreathingCathedral, createGlacialPressure, createGrainCloud, createSimpleDrone, createTremorCartography,
 } from "./simple-drone.mjs";
@@ -71,3 +72,20 @@ class DronePilotProcessor extends AudioWorkletProcessor {
 }
 
 registerProcessor("mantice-drone-pilot", DronePilotProcessor);
+
+class PostEffectsProcessor extends AudioWorkletProcessor {
+  constructor({processorOptions}) {
+    super();
+    this.post = globalEffects(processorOptions, sampleRate);
+  }
+
+  process([input], [output]) {
+    if (!input.length) return false;
+    for (let c = 0; c < 2; c++) {
+      const apply = this.post[c];
+      for (let i = 0; i < output[c].length; i++) output[c][i] = apply(input[c][i]);
+    }
+    return false;
+  }
+}
+registerProcessor("mantice-post-effects", PostEffectsProcessor);

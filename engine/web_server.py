@@ -1341,7 +1341,17 @@ def _browser_custom_config(params):
     if not isinstance(params.get("layers"), list) or not 1 <= len(params["layers"]) <= 12:
         return None
     preset = _ui_params_to_preset(params)
-    if (preset["shimmer"] or preset["flanger"] or not 0 < preset["duration"] <= 86400
+    for key in ("shimmer", "flanger"):
+        if not 0 <= float(params.get(key, {}).get("wet", 0)) <= 1:
+            return None
+    shimmer = preset["shimmer"]
+    if shimmer and not (-48 <= shimmer["pitch_semitones"] <= 48 and 0 <= shimmer["feedback"] <= 0.95):
+        return None
+    flanger = preset["flanger"]
+    if flanger and not (0 <= flanger["rate"] <= 20 and 0 <= flanger["depth"] <= 1
+                        and abs(flanger["feedback"]) < 1):
+        return None
+    if (not 0 < preset["duration"] <= 86400
             or not 0 <= preset["saturation"] <= 1):
         return None
     comp = preset["master"]["comp"]
@@ -1355,8 +1365,16 @@ def _browser_custom_config(params):
     if any(c.get("enabled") for c in preset["automation"].values()):
         return None
     for layer in preset["layers"]:
-        if (layer["phaser_wet"] or layer["distortion_drive"]
-                or any(c.get("enabled") for c in layer["automation"].values())):
+        if not (0 <= layer["phaser_wet"] <= 1 and 0 <= layer["distortion_drive"] <= 5):
+            return None
+        if layer["distortion_drive"] and layer["distortion_type"] not in {"hard", "soft"}:
+            return None
+        if layer["phaser_wet"] and not (
+                2 <= layer["phaser_stages"] <= 12 and 0 <= layer["phaser_rate"] <= 20
+                and 0 <= layer["phaser_depth"] <= 1 and 20 <= layer["phaser_center_hz"] <= 20000
+                and abs(layer["phaser_feedback"]) <= 0.95):
+            return None
+        if any(c.get("enabled") for c in layer["automation"].values()):
             return None
         if not (1 <= layer["voices"] <= 64 and 1 <= layer["harmonics"] <= 16
                 and 1 <= layer["root"] <= 20000 and 0 <= layer["chorus_depth"] <= 0.1
@@ -2366,6 +2384,8 @@ async def save_preset_endpoint(request: Request):
             },
             "saturation": preset_data.get("saturation", 0.3),
             "reverb": preset_data.get("reverb", {}),
+            "flanger": preset_data.get("flanger"),
+            "shimmer": preset_data.get("shimmer"),
             "spatial": {
                 "depth": preset_data.get("spatial_depth", 1.0),
                 "wetness": preset_data.get("spatial_wet", 0.7),
@@ -2434,16 +2454,9 @@ async def save_preset_endpoint(request: Request):
                 l_out["noise_color"] = layer.get("noise_color", "pink")
                 l_out["spread"] = float(layer.get("spread", 1.0))
                 l_out["blend"] = float(layer.get("blend", 1.0))
-                l_out["flanger_wet"]      = float(layer.get("flanger_wet", 0.0))
-                l_out["flanger_rate"]     = float(layer.get("flanger_rate", 0.25))
-                l_out["flanger_depth"]    = float(layer.get("flanger_depth", 0.5))
-                l_out["flanger_feedback"] = float(layer.get("flanger_feedback", 0.4))
-                l_out["phaser_wet"]       = float(layer.get("phaser_wet", 0.0))
-                l_out["phaser_rate"]      = float(layer.get("phaser_rate", 0.5))
-                l_out["phaser_depth"]     = float(layer.get("phaser_depth", 0.7))
-                l_out["phaser_center_hz"] = float(layer.get("phaser_center_hz", 800.0))
-                l_out["phaser_feedback"]  = float(layer.get("phaser_feedback", 0.0))
-                l_out["phaser_stages"]    = int(layer.get("phaser_stages", 4))
+            for key, value in layer.items():
+                if key.startswith(("flanger_", "phaser_", "distortion_")):
+                    l_out[key] = value
             l_out["dynamics"] = {
                 "volume_db": layer.get("volume_db", 0.0),
                 "amp_min": layer.get("amp_min", 0.001),

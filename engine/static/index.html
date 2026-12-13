@@ -2345,11 +2345,10 @@ button:disabled {
           <h4>Layer Sub-tabs & Global FX</h4>
           <p>Layer parameters are organised into four sub-tabs: <strong>Synth</strong> (oscillator type and tuning),
           <strong>Filter</strong> (filter type + LFO), <strong>Space</strong> (quadrant, trajectory, elevation),
-          and <strong>FX</strong> (chorus → flanger → phaser, distortion). Global processing lives in the
-          <strong>Global FX</strong> card below the layers, ordered by signal chain:
-          Reverb → Shimmer → Earth &amp; Air → Binaural.</p>
+          and <strong>FX</strong> (distortion → chorus → flanger → phaser). Global processing lives in the
+          <strong>Global FX</strong> card below the layers. Its tabs include Reverb, Flanger, Shimmer, Earth &amp; Air and Binaural.</p>
           <p class="docs-note" style="font-size:11px;">Per-layer signal chain: Synthesis → Filter → Distortion → Panner → Chorus → Flanger → Phaser<br>
-          Global chain: DC Block → Saturation → Reverb → Shimmer → Earth &amp; Air → Master EQ/Comp → Binaural<br>
+          Browser effects after the stereo mix — Reverb → Global Flanger → Shimmer<br>
           Offline export: oversampled saturation → convolution reverb → non-boosting −1 dBFS true-peak ceiling</p>
         </div>
 
@@ -2368,11 +2367,14 @@ button:disabled {
           with the signal for authentic acoustic spaces. The reverb glues layers together
           into a unified acoustic space.</p>
 
+          <h4>Global Flanger</h4>
+          <p>Use Flanger in Global FX to sweep a short delay across the stereo mix after reverb.
+          For a single layer, use Flanger in that layer’s FX tab. Set Wet to zero to bypass either effect.</p>
+
           <h4>Shimmer FX</h4>
-          <p>A global <strong>pitch-shifted feedback tail</strong> applied after the reverb.
-          The reverb output is pitch-shifted (by a selectable interval — octave up, fifth, fourth, etc.),
-          then fed back into the reverb input, creating an ethereal upward bloom.
-          Feedback controls how long the tail sustains. Works best with reverb enabled.</p>
+          <p>Shimmer shifts the pitch of the stereo mix after reverb and global flanging.
+          Feedback returns the shifted sound to the pitch shifter. Try an octave up at low Wet
+          with reverb enabled, then increase Feedback for a longer tail.</p>
 
           <h4>Binaural Beats</h4>
           <p>Optional <strong>binaural entrainment</strong> creates a perceived beat frequency
@@ -2749,6 +2751,15 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
         </table>
         <p class="docs-note">8-line Feedback Delay Network with Hadamard mixing, per-line damping, stereo decorrelation.</p>
 
+        <h3>Flanger (Global)</h3>
+        <table class="docs-table">
+          <tr><th>Setting</th><th>Range</th><th>Default</th><th>Description</th></tr>
+          <tr><td>Wet</td><td>0–1</td><td>0</td><td>Balance between the original and delayed mix</td></tr>
+          <tr><td>Rate</td><td>0–20 Hz</td><td>0.25 Hz</td><td>Speed of the sweep</td></tr>
+          <tr><td>Depth</td><td>0–1</td><td>0.5</td><td>Amount of delay variation</td></tr>
+          <tr><td>Feedback</td><td>−0.99–0.99</td><td>0.4</td><td>Amount returned to the delay. Negative values invert the returned signal.</td></tr>
+        </table>
+
         <h3>Shimmer FX (Global)</h3>
         <table class="docs-table">
           <tr><th>Setting</th><th>Range</th><th>Default</th><th>Description</th></tr>
@@ -2756,7 +2767,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
           <tr><td>Pitch</td><td>−12, +5, +7, +12, +19, +24 semitones</td><td>+12 (Octave Up)</td><td>Pitch shift applied to the feedback tail</td></tr>
           <tr><td>Feedback</td><td>0.0–0.95</td><td>0.5</td><td>How long the shimmer tail sustains — higher = longer bloom</td></tr>
         </table>
-        <p class="docs-note">Pitch-shifted feedback tail fed after reverb — creates an ethereal upward bloom. Works best with Reverb enabled. Applied in the global chain after Reverb, before Earth &amp; Air.</p>
+        <p class="docs-note">Pitch-shifted feedback tail fed after reverb — creates an ethereal upward bloom. Works best with Reverb enabled. Applied after Reverb and Global Flanger.</p>
 
         <h3>Binaural Beats</h3>
         <table class="docs-table">
@@ -3061,8 +3072,9 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
   <!-- Global FX -->
   <div class="card card-collapsible" id="global-fx-card">
     <h2>Global FX</h2>
-    <div class="layer-subtabs" id="global-fx-tabs">
+    <div class="layer-subtabs" id="global-fx-tabs" style="flex-wrap:wrap">
       <button class="layer-subtab active" data-gfx="reverb">Reverb</button>
+      <button class="layer-subtab" data-gfx="flanger">Flanger</button>
       <button class="layer-subtab" data-gfx="shimmer">Shimmer</button>
       <button class="layer-subtab" data-gfx="earth">Earth &amp; Air</button>
       <button class="layer-subtab" data-gfx="space">Binaural</button>
@@ -3126,6 +3138,29 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
       <div class="param-row"><label>Pressure</label><input type="range" id="earth-pressure" min="0.0" max="1.0" step="0.05" value="0.4"><span class="value" id="earth-pressure-val">0.40</span></div>
       <div class="toggle-row" style="margin-top:12px"><label>Air</label><div class="toggle" id="air-toggle"></div></div>
       <div class="param-row"><label>Intensity</label><input type="range" id="air-intensity" min="0.0" max="0.5" step="0.01" value="0.12"><span class="value" id="air-intensity-val">0.12</span></div>
+    </div>
+
+    <div class="gfx-content" data-gfx="flanger" style="display:none">
+      <div class="param-row">
+        <label for="flanger-wet">Wet</label>
+        <input type="range" id="flanger-wet" min="0" max="1" step="0.01" value="0">
+        <span class="value" id="flanger-wet-val">0.00</span>
+      </div>
+      <div class="param-row">
+        <label for="flanger-rate">Rate (Hz)</label>
+        <input type="range" id="flanger-rate" min="0" max="20" step="0.01" value="0.25">
+        <span class="value" id="flanger-rate-val">0.25</span>
+      </div>
+      <div class="param-row">
+        <label for="flanger-depth">Depth</label>
+        <input type="range" id="flanger-depth" min="0" max="1" step="0.01" value="0.5">
+        <span class="value" id="flanger-depth-val">0.50</span>
+      </div>
+      <div class="param-row">
+        <label for="flanger-feedback">Feedback</label>
+        <input type="range" id="flanger-feedback" min="-0.99" max="0.99" step="0.01" value="0.4">
+        <span class="value" id="flanger-feedback-val">0.40</span>
+      </div>
     </div>
 
     <!-- Shimmer -->
@@ -4361,11 +4396,24 @@ function applyParamsToUI(p) {
   $('air-intensity').value = p.air.intensity;
   $('air-intensity-val').textContent = p.air.intensity.toFixed(2);
 
-  // Shimmer
+  // Global delay effects
+  for (const [key, fallback] of Object.entries({wet:0, rate:0.25, depth:0.5, feedback:0.4})) {
+    const value = p.flanger?.[key] ?? fallback;
+    $('flanger-' + key).value = value;
+    $('flanger-' + key + '-val').textContent = value.toFixed(2);
+  }
   const sh = p.shimmer || {};
   $('shimmer-wet').value = sh.wet ?? 0;
   $('shimmer-wet-val').textContent = (sh.wet ?? 0).toFixed(2);
-  $('shimmer-pitch').value = String(Math.round(sh.pitch_semitones ?? 12));
+  const pitchSelect = $('shimmer-pitch');
+  pitchSelect.querySelector('[data-custom]')?.remove();
+  const pitch = sh.pitch_semitones ?? 12;
+  if (Number.isFinite(pitch) && ![...pitchSelect.options].some(o => Number(o.value) === pitch)) {
+    const option = new Option(pitch + ' semitones', String(pitch));
+    option.dataset.custom = '1';
+    pitchSelect.add(option);
+  }
+  pitchSelect.value = String(pitch);
   $('shimmer-feedback').value = sh.feedback ?? 0.5;
   $('shimmer-feedback-val').textContent = (sh.feedback ?? 0.5).toFixed(2);
 
@@ -6367,7 +6415,9 @@ function collectParams() {
   p.air.enabled = $('air-toggle').dataset.state === '1';
   p.air.intensity = parseFloat($('air-intensity').value);
 
-  // Shimmer
+  // Global delay effects
+  p.flanger = Object.fromEntries(['wet', 'rate', 'depth', 'feedback'].map(key =>
+    [key, $('flanger-' + key).valueAsNumber]));
   p.shimmer = p.shimmer || {};
   p.shimmer.wet             = parseFloat($('shimmer-wet').value);
   p.shimmer.pitch_semitones = parseFloat($('shimmer-pitch').value);
@@ -7674,6 +7724,8 @@ function browserLayerMix(params) {
 
 // Only fields with a corresponding implementation in the browser may change.
 const browserEditRanges = {
+  phaser_wet: [0, 1], phaser_depth: [0, 1], phaser_rate: [0, 20], phaser_stages: [2, 12, true],
+  phaser_feedback: [-0.95, 0.95], phaser_center_hz: [20, 20000], distortion_drive: [0, 5],
   root: [1, 20000], voices: [1, 64, true], fm_index: [0, 20], drift: [0, 1],
   harmonics: [1, 16, true], harmonic_decay: [0, 1], noise_amount: [0, 1],
   spread: [0, 2], blend: [0, 1], detune_cents: [0, 100], sub_mix: [0, 1],
@@ -7688,6 +7740,7 @@ const browserEditRanges = {
   filter_cutoff: [20, 20000], filter_lfo_rate: [0, 4], filter_lfo_depth: [0, 1],
 };
 const browserEditChoices = {
+  distortion_type: ['soft', 'hard'],
   waveform: ['saw', 'triangle', 'square'], noise_color: ['pink', 'brown', 'white'],
   elevation_motion: ['float', 'static', 'rise', 'breathe'],
   pitch_mode: ['resample', 'stretch', 'energetic'], position_mode: ['linear', 'random'],
@@ -7708,7 +7761,13 @@ function browserVoicePlan(params, selected = browserPreset, forExport = false) {
     const value = params[key];
     if (key === 'saturation' && inRange(value, [0, 1])) config.preset.saturation = value;
     else if (key === 'duration' && inRange(value, [1, 86400])) config.preset.duration = value;
-    else if (key === 'earth' && typeof value.enabled === 'boolean' && inRange(value.pressure, [0, 1]) &&
+    else if (key === 'flanger' && inRange(value.wet, [0, 1]) && inRange(value.rate, [0, 20]) &&
+        inRange(value.depth, [0, 1]) && inRange(value.feedback, [-0.99, 0.99])) {
+      config.preset.flanger = value.wet ? value : null;
+    } else if (key === 'shimmer' && inRange(value.wet, [0, 1]) &&
+        inRange(value.feedback, [0, 0.95]) && inRange(value.pitch_semitones, [-48, 48])) {
+      config.preset.shimmer = value.wet ? value : null;
+    } else if (key === 'earth' && typeof value.enabled === 'boolean' && inRange(value.pressure, [0, 1]) &&
         same({...value, pressure: base.earth.pressure, enabled: base.earth.enabled}, base.earth)) {
       config.preset.earth = value.enabled ? value : null;
     } else if (key === 'air' && typeof value.enabled === 'boolean' && inRange(value.intensity, [0, 0.5]) &&
@@ -11186,7 +11245,11 @@ function init() {
   });
 
   // Shimmer pitch dropdown
-  $('shimmer-pitch').addEventListener('change', () => { pushUndo(); markDirty(); });
+  $('shimmer-pitch').addEventListener('change', () => {
+    pushUndo();
+    if (currentParams) currentParams.shimmer = collectParams().shimmer;
+    markDirty();
+  });
 
   // Slider value displays (with undo on change, throttled input)
   function linkSlider(sliderId, valId, formatter) {
@@ -11194,7 +11257,7 @@ function init() {
       $(valId).textContent = formatter($(sliderId).value);
       if (currentParams && browserPreset?.params === currentParams) {
         const key = sliderId.split('-')[0];
-        const field = ['binaural', 'reverb', 'earth', 'air', 'saturation'].includes(key) ? key
+        const field = ['binaural', 'reverb', 'earth', 'air', 'saturation', 'shimmer', 'flanger'].includes(key) ? key
           : ['comp', 'output', 'eq'].includes(key) ? 'master' : null;
         if (field) currentParams[field] = collectParams()[field];
       }
@@ -11215,6 +11278,7 @@ function init() {
     ['reverb-mod-depth', 'reverb-mod-depth-val', 2],
     ['earth-pressure', 'earth-pressure-val', 2],
     ['air-intensity', 'air-intensity-val', 2],
+    ...['wet', 'rate', 'depth', 'feedback'].map(key => ['flanger-' + key, 'flanger-' + key + '-val', 2]),
     ['shimmer-wet', 'shimmer-wet-val', 2],
     ['shimmer-feedback', 'shimmer-feedback-val', 2],
     ['saturation-slider', 'saturation-val', 2],

@@ -36,12 +36,16 @@ async function verify() {
       $('seed-value').value = 314;
       setToggle('seed-lock', true);
       $('duration').value = 5;
+      $('shimmer-wet').value = 0.4;
+      $('flanger-wet').value = 0.3;
+      Object.assign(currentParams.layers[0], {phaser_wet:0.6, distortion_drive:0.5});
     });
     for (const journey of [false,true]) {
       if (journey) await page.evaluate(() => {
         currentJourney.steps = ['Simple Drone','Glacial Pressure'].map(name => ({
           presetPath:allPresets.find(p => p.name === name).path, holdMin:1/60, morphMin:0.05,
         }));
+        currentJourney.steps[0].presetParams = collectParams();
         renderJourneyCard();
       });
       for (const hires of [false,true]) {

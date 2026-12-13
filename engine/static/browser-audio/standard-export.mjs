@@ -1,3 +1,4 @@
+import { globalEffects } from "./effects.mjs";
 import { createEncoder } from "./encoder.mjs";
 import { cascade, createCatalogEngine, saturate, upsample } from "./simple-drone.mjs";
 import { fft } from "./wavetable-pilot.mjs";
@@ -119,6 +120,7 @@ export async function exportStandard({snapshot, state, mix, impulse, balanced, r
     return pair;
   }
 
+  const post = globalEffects(preset, rate);
   const reverbs = impulse?.map(channel => convolver(channel));
   const blocks = [];
   let dryEnergy = 0, wetEnergy = 0, rendered = 0;
@@ -159,6 +161,11 @@ export async function exportStandard({snapshot, state, mix, impulse, balanced, r
         for (let c = 0; c < 2; c++) {
           pair[c][i] = (1 - amount) * pair[c][i] + amount * wetGain * data[(c + 2) * n + i];
         }
+      }
+    }
+    if (post) {
+      for (let c = 0; c < 2; c++) {
+        for (let i = 0; i < n; i++) pair[c][i] = post[c](pair[c][i]);
       }
     }
     position += n;

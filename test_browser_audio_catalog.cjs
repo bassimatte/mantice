@@ -76,7 +76,7 @@ async function verify() {
     const previous = await page.evaluateHandle(() => browserSession.context);
     await page.evaluate(() => {
       if (!browserPreset.live) throw new Error('Expected catalog preset');
-      currentParams.layers[0].phaser_wet = 0.4;
+      currentParams.layers[0].phaser_wet = 1.4;
       liveReload();
     });
     await page.waitForFunction(() => $('status').textContent.includes('Unsupported'));
@@ -86,7 +86,7 @@ async function verify() {
     await page.evaluate(() => stopAudio());
     assert.equal(streams, 0);
     assert.deepEqual(errors, []);
-    console.log('Unsupported phaser edit stopped locally');
+    console.log('Out-of-range phaser edit stopped locally');
   } finally { await browser.close(); }
 }
 verify().catch(error => { console.error(error); process.exitCode = 1; });
