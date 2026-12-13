@@ -661,3 +661,6 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 
 - Result 1. Journey steps now accept all seven global and nine layer automation controls with bounded breakpoint and random-walk validation. Reverb Decay blends an early impulse with the full impulse, Shimmer Wet activates a default shimmer configuration when its static Wet value is zero, and the remaining controls flow through the catalog renderer. The journey regression passed live playback, standard and Hi-Res exports, loop and ping-pong paths, cancellation and unsupported-setting handling. The full 138-test Python suite, DSP tests, catalog playback and format matrix passed.
 - Plan 2. Commit and push this journey expansion to dev only. Confirm the mantice-dev deployment SHA and health. Keep main at the already promoted release until this dev change is separately reviewed.
+
+- Result 2. Pushed 1bf049f to dev. The mantice-dev deployment succeeded and /api/version reports 1bf049f. Main remains at the previously promoted 8d92c4f release.
+- Next step. Compare journey outputs against the Python reference for the nine newly supported controls, then decide whether to promote this journey release to main.
