@@ -22,9 +22,7 @@ async function verify() {
       }, rate);
     }
     await page.goto(root);
-    await page.locator('#btn-settings').click();
-    await page.locator('#playback-engine').selectOption('browser');
-    await page.locator('#btn-settings').click();
+    assert.equal(await page.locator('#playback-engine').count(), 0);
     const presets = (await (await page.request.get(root + '/api/presets')).json()).filter(p => p.source === 'official');
     assert.ok(presets.length >= 70);
     for (const p of presets) {
@@ -76,20 +74,19 @@ async function verify() {
     await page.evaluate(() => doPreview({seed: 719}));
     await page.waitForFunction(() => browserSession?.started);
     const previous = await page.evaluateHandle(() => browserSession.context);
-    const socket = page.waitForEvent('websocket', ws => ws.url().endsWith('/ws/preview'));
     await page.evaluate(() => {
       if (!browserPreset.live) throw new Error('Expected catalog preset');
       currentParams.layers[0].phaser_wet = 0.4;
       liveReload();
     });
-    await socket;
+    await page.waitForFunction(() => $('status').textContent.includes('Unsupported'));
     await page.waitForFunction(c => c.state === 'closed' && !browserSession, previous);
     assert.equal(await page.evaluate(() => currentSeed), 719);
-    assert.equal(await page.locator('#playback-engine').inputValue(), 'python');
+    assert.equal(await page.locator('#playback-engine').count(), 0);
     await page.evaluate(() => stopAudio());
-    assert.equal(streams, 1);
+    assert.equal(streams, 0);
     assert.deepEqual(errors, []);
-    console.log('Unsupported phaser edit fell back to Python');
+    console.log('Unsupported phaser edit stopped locally');
   } finally { await browser.close(); }
 }
 verify().catch(error => { console.error(error); process.exitCode = 1; });

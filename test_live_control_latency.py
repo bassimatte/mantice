@@ -38,64 +38,27 @@ class LiveControlLatencyTests(unittest.TestCase):
         self.assertIn("clearTimeout(_liveReloadTimer)", reload_body)
         self.assertIn("_liveReloadTimer = null", reload_body)
 
-    def test_preview_uses_low_latency_chunks_and_lookahead(self):
-        self.assertIn("const CHUNK_SIZE = 1024;", self.html)
-        self.assertIn("chunk_size = 1024  # ~46ms", self.server)
-        self.assertIn("max_ahead = 2  # ~93ms", self.server)
+    def test_audio_modules_are_published_with_the_pages_frontend(self):
+        for file in (STATIC_UI.parent / "browser-audio").glob("*.mjs"):
+            self.assertEqual(file.read_bytes(), (PUBLISHED_UI.parent / "browser-audio" / file.name).read_bytes())
 
-    def test_browser_routes_safe_changes_through_patch_protocol(self):
-        self.assertIn("function canLivePatch(previous, next)", self.html)
-        self.assertIn("action: 'patch'", self.html)
-        self.assertIn("msg.status === 'reload_required'", self.html)
-        self.assertIn('elif action == "patch":', self.server)
+    def test_preview_uses_local_edits_and_releases_audio(self):
+        self.assertIn("browserSession.voice?.update(plan)", self.html)
+        self.assertIn("previousBrowser.voice?.stop()", self.html)
+        self.assertIn("journeyController?.abort()", self.html)
+        self.assertIn("previousBrowser.context.close()", self.html)
 
-    def test_layer_meters_use_the_current_preview_websocket(self):
-        self.assertNotIn("fetch('/api/meters')", self.html)
-        self.assertIn("function updateLayerMeters(layers = [])", self.html)
-        self.assertIn("msg.status === 'meters'", self.html)
-        self.assertIn('"status": "meters"', self.server)
-        self.assertIn('"layers": engine.get_peak_meters()', self.server)
+    def test_no_web_engine_selector_or_server_audio(self):
+        for legacy in ("playback-engine", "new WebSocket", "doServerPreview", "doPreviewSegmented",
+                       "/api/preview", "/api/render", "/ws/preview", "/ws/journey"):
+            self.assertNotIn(legacy, self.html)
 
-    def test_mobile_attempts_live_stream_before_segmented_fallback(self):
-        preview_start = self.html.index("async function doServerPreview(options = {})")
-        preview_end = self.html.index("function stopAudio()", preview_start)
-        preview_body = self.html[preview_start:preview_end]
-        self.assertNotIn("if (isMobile()) { return doPreviewSegmented(); }", preview_body)
-        self.assertIn("new WebSocket(wsUrl('/ws/preview'))", preview_body)
-        self.assertIn("_startMobileStartupTimer(previewSocket)", preview_body)
-        self.assertIn("const _MOBILE_WS_STARTUP_TIMEOUT_MS = 8000;", self.html)
-        self.assertIn("const _MOBILE_WS_MAX_RECONNECTS = 1;", self.html)
-        self.assertIn("function createStreamingAudioContext()", self.html)
-        self.assertIn("return new AudioContextClass();", self.html)
-
-    def test_mobile_stream_failure_has_segmented_compatibility_mode(self):
-        self.assertIn("function _fallbackToSegmented(reason = 'network')", self.html)
-        self.assertIn("registerPlaybackFailed('stream', reason)", self.html)
-        self.assertIn("doPreviewSegmented({ fallback: true, seed });", self.html)
-        self.assertIn("Compatibility mode — buffering…", self.html)
-        self.assertIn("▶ Playing — compatibility mode", self.html)
-        self.assertIn(
-            "ws.onerror = () => _handlePreviewConnectionFailure(previewSocket)",
-            self.html,
-        )
-        self.assertIn(
-            "ws.onclose = () => _handlePreviewConnectionFailure(previewSocket)",
-            self.html,
-        )
-
-    def test_first_mobile_audio_cancels_startup_fallback(self):
-        message_start = self.html.index("ws.onmessage = (event) =>")
-        message_body = self.html[message_start:message_start + 1500]
-        self.assertIn("_mobileReceivedAudio = true", message_body)
-        self.assertIn("_clearMobileStartupTimer()", message_body)
-
-    def test_segmented_fallback_rebuffers_live_edits_safely(self):
-        reload_start = self.html.index("function liveReload(crossfadeOverride = null)")
-        reload_end = self.html.index("function initKeyboardShortcuts()", reload_start)
-        reload_body = self.html[reload_start:reload_end]
-        self.assertIn("if (_segPlaying)", reload_body)
-        self.assertIn("doPreviewSegmented({ fallback: true, seed });", reload_body)
-        self.assertIn("segmentSession !== _segSession", self.html)
+    def test_no_reference_engine_routes_on_web_app(self):
+        from engine.web_server import app
+        paths = {route.path for route in app.routes}
+        self.assertTrue({"/api/preview-audio", "/api/preview-segment", "/api/render", "/api/render-journey",
+                         "/ws/preview", "/ws/journey"}.isdisjoint(paths))
+        self.assertIn("/api/browser-audio/config", paths)
 
     def test_engine_patches_controls_without_rebuilding_synth_layers(self):
         preset = load_preset(ROOT / "presets" / "essentials" / "Simple Drone.yaml")

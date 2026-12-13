@@ -2187,8 +2187,8 @@ button:disabled {
       </div>
       <div class="settings-row">
         <span class="settings-label">Hi-Res</span>
-        <div class="toggle" id="hires-toggle" title="48kHz / 24-bit (hosted site: up to 30s; local web interface: unrestricted)"></div>
-        <span style="font-size:10px; color:var(--text-dim)">48k / 24b</span>
+        <div class="toggle" id="hires-toggle" title="48 kHz. WAV and FLAC preserve 24-bit samples."></div>
+        <span style="font-size:10px; color:var(--text-dim)">48 kHz</span>
       </div>
       <div class="settings-row">
         <span class="settings-label">Loudness</span>
@@ -2212,16 +2212,6 @@ button:disabled {
       <div class="settings-row">
         <span class="settings-label">Theme</span>
         <button class="zoom-btn" id="btn-theme-header" title="Toggle dark/light mode">◑</button>
-      </div>
-      <div id="playback-engine-settings" style="display:none">
-        <div class="settings-row">
-          <label for="playback-engine" class="settings-label">Playback engine</label>
-          <select id="playback-engine" aria-describedby="playback-engine-note" style="font:inherit; background:var(--surface); color:var(--text); border:1px solid var(--border)">
-            <option value="python" selected>Python</option>
-            <option value="browser">Browser Audio</option>
-          </select>
-        </div>
-        <p id="playback-engine-note" role="status" style="padding:0 10px; font-size:11px; color:var(--text-dim)">Browser Audio supports presets, edits, morphing and WAV downloads. Other settings use Python.</p>
       </div>
       <div class="settings-divider"></div>
       <div class="settings-row">
@@ -2428,7 +2418,7 @@ button:disabled {
 
         <h3>Workflow</h3>
         <div class="philosophy-section">
-          <p><strong>Preview</strong> streams audio in real-time via WebSocket — tweak parameters
+          <p><strong>Preview</strong> synthesizes audio in your browser — tweak parameters
           and hear changes instantly. <strong>Render</strong> computes the full duration at high
           quality for export. Use the <strong>seed</strong> to reproduce exact results, or leave
           it random for variation.</p>
@@ -2594,9 +2584,9 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
         <table class="docs-table">
           <tr><th>Setting</th><th>Range</th><th>Default</th><th>Description</th></tr>
           <tr><td>Duration</td><td>5–3600 s hosted; unrestricted locally</td><td>60</td><td>Total audio length</td></tr>
-          <tr><td>Standard Export</td><td>WAV / FLAC / OGG / MP3</td><td>22.05 kHz / 16-bit</td><td>Shared website and Python default</td></tr>
+          <tr><td>Standard Export</td><td>WAV / FLAC / OGG / MP3</td><td>22.05 kHz / 16-bit</td><td>Journey exports use 48 kHz</td></tr>
           <tr><td>Loudness</td><td>Balanced / Original dynamics</td><td>Balanced</td><td>Targets −18 LUFS with at most +9 dB upward gain, followed by a −1 dBTP ceiling</td></tr>
-          <tr><td>Hi-Res Export</td><td>toggle / <code>--hires</code></td><td>off</td><td>48 kHz / 24-bit; hosted renders are limited to 30 seconds, while the local web interface is unrestricted</td></tr>
+          <tr><td>Hi-Res Export</td><td>toggle / <code>--hires</code></td><td>off</td><td>48 kHz, with 24-bit WAV or FLAC. MP3 and OGG use lossy compression.</td></tr>
           <tr><td>Saturation</td><td>0.0–1.0</td><td>0.3</td><td>Master soft saturation — normalized tanh waveshaping for tape-like warmth</td></tr>
           <tr><td>Seed</td><td>any integer</td><td>random</td><td>Reproducible output</td></tr>
         </table>
@@ -3332,7 +3322,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
     </div>
     <div class="support-body">
       <p class="support-kicker">Free · open source · no ads</p>
-      <p class="support-copy" id="support-copy">Streaming and rendering audio use a paid server. If Mantice has been useful to you, a small contribution helps cover those costs and keeps it freely available to everyone.</p>
+      <p class="support-copy" id="support-copy">Mantice uses paid hosting for its preset library and community services. If Mantice has been useful to you, a small contribution helps cover those costs and keeps it freely available to everyone.</p>
       <p class="support-note">Supporting is entirely optional. Nothing is locked, and your completed action is never interrupted.</p>
       <div class="support-actions">
         <a class="btn" id="support-open" href="https://bassimatte.github.io/support/" target="_blank" rel="noopener">Support Mantice ↗</a>
@@ -3351,10 +3341,10 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
       <button class="docs-close" id="render-info-close" aria-label="Close">✕</button>
     </div>
     <div class="render-info-body">
-      <p>Choose Browser Audio in Settings to render supported standard WAV files on this device. Keep this tab open and press Stop to cancel a browser render. Unsupported settings use Python.</p>
+      <p>Audio is generated on this device. Keep this tab open until the download starts. Press Stop to cancel. Unsupported settings will show an error.</p>
       <div class="render-info-quality">
-        <div><strong>Hosted website</strong>22.05 kHz / 16-bit standard<br>48 kHz / 24-bit Hi-Res up to 30 seconds</div>
-        <div><strong>Local app</strong>Unrestricted web and CLI rendering<br>48 kHz / 24-bit Hi-Res</div>
+        <div><strong>Browser export</strong>22.05 kHz standard • 48 kHz journeys<br>Hi-Res uses 48 kHz and 24-bit PCM for WAV and FLAC.</div>
+        <div><strong>Compressed formats</strong>MP3 and OGG Vorbis are lossy. Use WAV or FLAC for lossless audio.</div>
       </div>
       <div class="render-info-actions">
         <button class="btn btn-outline" id="render-info-local">How to install locally</button>
@@ -3606,6 +3596,8 @@ const MANTICE_API_BASE = window.MANTICE_API_BASE || (
     ? 'https://mantice-production.up.railway.app'
     : ''
 );
+// Static hosting keeps workers on the page origin and data on the API origin.
+window.MANTICE_API_BASE = MANTICE_API_BASE;
 const IS_LOCAL_WEB_INTERFACE = !MANTICE_API_BASE &&
   ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
 
@@ -3856,7 +3848,7 @@ function maybeShowSupportPrompt(trigger = 'listening') {
   if (supportPromptTimer) clearTimeout(supportPromptTimer);
   supportPromptTimer = setTimeout(() => {
     supportPromptTimer = null;
-    if (isStreaming || _segPlaying || playbackSource || galleryAudition || _journeyPreviewCtx) return;
+    if (isStreaming || playbackSource || galleryAudition || journeyController) return;
     showSupportPrompt(trigger);
   }, 600);
   return true;
@@ -3991,15 +3983,6 @@ function apiUrl(path) {
   return MANTICE_API_BASE ? `${MANTICE_API_BASE}${path}` : path;
 }
 
-function wsUrl(path) {
-  if (MANTICE_API_BASE) {
-    return MANTICE_API_BASE.replace(/^http/, 'ws') + path;
-  }
-  const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${location.host}${path}`;
-}
-
-// ── API helpers ─────────────────────────────────────────────────────────────
 async function api(path, opts = {}) {
   try {
     const res = await fetch(apiUrl(path), opts);
@@ -7522,7 +7505,7 @@ let savedParamsSnapshot = null;
 
 function markClean() {
   if (currentParams && !currentPresetPath && browserPreset?.params !== currentParams) {
-    // Capture the loaded controls before any edits. Request coefficients only on opt-in playback.
+    // Capture the loaded controls before any edits. Request coefficients only when needed.
     browserPreset = { params: currentParams, path: null, base: collectParams(), custom: true };
     undoStack.length = 0;
     redoStack.length = 0;
@@ -7538,53 +7521,7 @@ function markClean() {
 }
 
 const FAST_LAYER_XFADE_SECS = 0.05;
-const LIVE_PATCH_RAMP_MS = 50;
-const LIVE_PATCH_LAYER_KEYS = new Set([
-  'muted', 'volume_db',
-  'pan', 'width', 'quadrant', 'trajectory_x', 'speed', 'spatial_motion',
-  'elevation', 'elevation_motion', 'elevation_speed', 'elevation_range',
-  'filter_type', 'filter_cutoff', 'filter_resonance',
-  'filter_lfo_rate', 'filter_lfo_depth', 'filter_lfo_shape', 'filter_vowel',
-  'chorus_rate', 'chorus_depth', 'chorus_mix', 'chorus_voices',
-  'distortion_drive', 'distortion_type',
-  'flanger_wet', 'flanger_rate', 'flanger_depth', 'flanger_feedback',
-  'phaser_wet', 'phaser_rate', 'phaser_depth',
-  'phaser_center_hz', 'phaser_feedback', 'phaser_stages',
-]);
-const LIVE_PATCH_GLOBAL_KEYS = [
-  'saturation', 'master', 'reverb', 'shimmer', 'binaural', 'earth', 'air',
-];
-let _lastLiveParams = null;
 let _liveReloadTimer = null;
-
-function liveStructure(params) {
-  const structural = JSON.parse(JSON.stringify(params));
-  LIVE_PATCH_GLOBAL_KEYS.forEach(key => { delete structural[key]; });
-  (structural.layers || []).forEach(layer => {
-    LIVE_PATCH_LAYER_KEYS.forEach(key => { delete layer[key]; });
-  });
-  return structural;
-}
-
-function canLivePatch(previous, next) {
-  if (!previous || !next) return false;
-  return JSON.stringify(liveStructure(previous)) === JSON.stringify(liveStructure(next));
-}
-
-function sendFullLiveReload(params, crossfadeSecs) {
-  ws.send(JSON.stringify({
-    action: 'reload',
-    params,
-    crossfade_secs: crossfadeSecs,
-  }));
-  _lastLiveParams = JSON.parse(JSON.stringify(params));
-  setStatus('⟲ Crossfading…');
-  setLiveIndicator(true);
-  setTimeout(() => {
-    if (isStreaming) setStatus('Streaming');
-    setLiveIndicator(false);
-  }, Math.round(crossfadeSecs * 1000) + 300);
-}
 
 function markDirty() {
   if (!currentParams || !savedParamsSnapshot) return;
@@ -7598,57 +7535,6 @@ function markDirty() {
   }, 150);
 }
 
-// Flush AudioContext buffer and restart stream with new params — eliminates 2–5s lag
-async function _flushAndRestart() {
-  if (!ws || ws.readyState !== WebSocket.OPEN || !isStreaming) return;
-
-  // 1. Stop server-side synthesis (WebSocket stays open)
-  try { ws.send(JSON.stringify({ action: 'stop' })); } catch(e) {}
-
-  // 2. Close AudioContext — instantly discards ALL buffered audio
-  stopCtxKeepAlive();
-  stopSpectrum();
-  if (streamingCtx && streamingCtx.state !== 'closed') {
-    await streamingCtx.close().catch(() => {});
-  }
-  streamingCtx = null;
-  chunksBuffered = 0;
-  nextPlayTime = 0;
-
-  // 3. Brief pause so the server stream task has time to stop
-  await new Promise(r => setTimeout(r, 60));
-
-  // Bail if user stopped audio during the gap
-  if (!ws || ws.readyState !== WebSocket.OPEN) return;
-
-  // 4. Fresh AudioContext (clean slate — no old buffered audio)
-  // Match sampleRate to server chunk rate: 1024 samples / 22050 Hz = exactly integer chunk
-  // boundaries. Without this, default rate (44100/48000) gives fractional-sample overlap at
-  // every chunk edge → audible click in high-frequency layers.
-  streamingCtx = createStreamingAudioContext();
-  if (streamingCtx.state === 'suspended') await streamingCtx.resume();
-  startCtxKeepAlive();
-  startMeterPolling();
-
-  const streamAnalyser = startSpectrum(streamingCtx);
-  startupGain = streamingCtx.createGain();
-  startupGain.gain.value = 0;
-  streamAnalyser.connect(startupGain);
-  startupGain.connect(monitorInputFor(streamingCtx));
-
-  // 5. Restart server stream with updated params
-  const restartParams = collectParams();
-  ws.send(JSON.stringify({ action: 'start', params: restartParams, seed: currentSeed }));
-  _lastLiveParams = JSON.parse(JSON.stringify(restartParams));
-  setStatus('Buffering…');
-  setLiveIndicator(true);
-
-  // 6. Restart visualizer animation loops (stopSpectrum killed them)
-  drawSpectrum();
-  startAurora();
-}
-
-// Hot-reload streaming engine with current params if a stream is active
 function liveReload(crossfadeOverride = null) {
   // Immediate controls call liveReload directly after markDirty(). Cancel the
   // pending debounce so the same UI action cannot rebuild the engine twice.
@@ -7660,53 +7546,8 @@ function liveReload(crossfadeOverride = null) {
     const params = collectParams();
     if (browserSession.preset.custom && !browserSession.voice) return;
     const plan = currentBrowserPlan(params);
-    if (!plan) usePythonFallback('Edited settings use Python playback.', {seed: browserSession.voice?.seed});
-    else browserSession.voice?.update(plan);
-    return;
-  }
-  if (ws && ws.readyState === WebSocket.OPEN && isStreaming) {
-    const params = collectParams();
-    if (!params) return;
-    const unchanged = _lastLiveParams
-      && JSON.stringify(_lastLiveParams) === JSON.stringify(params);
-    if (unchanged) return;
-
-    const requestedXfade = Number(crossfadeOverride);
-    const xfadeSecs = crossfadeOverride !== null && Number.isFinite(requestedXfade)
-      ? Math.max(0.02, requestedXfade)
-      : (parseFloat($('live-xfade').value) || 1.0);
-
-    if (canLivePatch(_lastLiveParams, params)) {
-      ws.send(JSON.stringify({
-        action: 'patch',
-        params,
-        ramp_ms: LIVE_PATCH_RAMP_MS,
-      }));
-      _lastLiveParams = JSON.parse(JSON.stringify(params));
-      setStatus('↻ Updating…');
-      setLiveIndicator(true);
-      setTimeout(() => {
-        if (isStreaming) setStatus('Streaming');
-        setLiveIndicator(false);
-      }, LIVE_PATCH_RAMP_MS + 150);
-      return;
-    }
-
-    sendFullLiveReload(params, xfadeSecs);
-    return;
-  }
-
-  // Compatibility mode cannot patch an already-rendered segment. Re-render
-  // immediately so controls still take effect instead of appearing broken.
-  if (_segPlaying) {
-    const params = collectParams();
-    if (!params) return;
-    const unchanged = _segParams
-      && JSON.stringify(_segParams) === JSON.stringify(params);
-    if (unchanged) return;
-    const seed = _segSeed;
-    setStatus('Applying change — buffering…');
-    doPreviewSegmented({ fallback: true, seed });
+    if (!plan) return doPreview({restart:true, seed:browserSession.voice?.seed});
+    browserSession.voice?.update(plan);
   }
 }
 
@@ -7755,7 +7596,7 @@ function initKeyboardShortcuts() {
 }
 
 async function doPlay() {
-  if (!renderedBuffer) { setStatus('RENDER FIRST'); return; }
+  if (!renderedBuffer) return doPreview();
 
   stopAudio();
   audioStartTracked = false;
@@ -7791,218 +7632,13 @@ async function doPlay() {
   }
 }
 
-// ── WebSocket Streaming Audio ────────────────────────────────────────────────
-let ws = null;
+// Browser playback and journey transport
 let streamingCtx = null;
-let nextPlayTime = 0;
 let isStreaming = false;
-let currentSeed = 42;  // seed used for the current/last stream — sent with render
-let chunksBuffered = 0;
-const CHUNK_SIZE = 1024;
-const PRE_BUFFER_CHUNKS = 2;
-const STREAM_SR = 22050;  // must match server STREAM_SAMPLE_RATE; used for gapless chunk scheduling
-let workletNode = null;
-let ctxKeepAlive = null;
-
-// ── Segment player state (MANT-16) ───────────────────────────────────────────
-let _segToken    = null;
-let _segCtx      = null;
-let _segNextStart = 0;
-let _segPlaying  = false;
-let _segParams   = null;
-let _segSeed     = 42;
-let _segSession  = 0;
-
-// ── WS auto-reconnect state (MANT-18) ────────────────────────────────────────
-let _wsReconnects       = 0;
-const _WS_MAX_RECONNECTS = 5;
-const _MOBILE_WS_MAX_RECONNECTS = 1;
-const _MOBILE_WS_STARTUP_TIMEOUT_MS = 8000;
-let _reconnectTimer      = null;
-let _mobileStartupTimer  = null;
-let _mobileReceivedAudio = false;
-let _mobileFallbackActive = false;
-let _previewWanted       = false;
-let startupGain = null;   // GainNode that ramps 0→1 at the first played chunk (prevents play-click)
-
-// ── Per-session peak meters (delivered by the preview WebSocket) ─────────────
-function updateLayerMeters(layers = []) {
-  layers.forEach((db, i) => {
-    const el = document.getElementById(`layer-meter-${i}`);
-    if (!el) return;
-    // Map dBFS to width: -60 dB = 0%, 0 dB = 100% (clamp -60 to 0)
-    const clamped = Math.max(-60, Math.min(0, Number(db)));
-    const pct = ((clamped + 60) / 60) * 100;
-    el.style.width = pct.toFixed(1) + '%';
-    // Color: green < -12, amber < -3, red >= -3
-    const styles = getComputedStyle(document.documentElement);
-    el.style.background = db >= -3
-      ? styles.getPropertyValue('--danger').trim()
-      : db >= -12 ? styles.getPropertyValue('--engine-fm').trim() : styles.getPropertyValue('--success').trim();
-  });
-}
-function startMeterPolling() {
-  stopMeterPolling();
-}
-function stopMeterPolling() {
-  document.querySelectorAll('[id^="layer-meter-"]').forEach(el => {
-    el.style.width = '0%';
-  });
-}
-
-function startCtxKeepAlive() {
-  stopCtxKeepAlive();
-  // Ping context every second — iOS suspends AudioContext during silence
-  ctxKeepAlive = setInterval(() => {
-    if (streamingCtx && streamingCtx.state === 'suspended') {
-      streamingCtx.resume().catch(() => {});
-    }
-  }, 1000);
-}
-function stopCtxKeepAlive() {
-  if (ctxKeepAlive) { clearInterval(ctxKeepAlive); ctxKeepAlive = null; }
-}
-
-const WORKLET_PROCESSOR_CODE = `
-class StreamProcessor extends AudioWorkletProcessor {
-  constructor() {
-    super();
-    this.size = 262144;
-    this.buffer = new Float32Array(this.size);
-    this.bufferR = new Float32Array(this.size);
-    this.writePos = 0;
-    this.readPos = 0;
-    this.started = false;
-    this.fadeLen = 64;
-    this.port.onmessage = (e) => {
-      const { left, right } = e.data;
-      for (let i = 0; i < left.length; i++) {
-        this.buffer[this.writePos & (this.size - 1)] = left[i];
-        this.bufferR[this.writePos & (this.size - 1)] = right[i];
-        this.writePos++;
-      }
-      // Start outputting only after ~12000 samples buffered
-      if (!this.started && (this.writePos - this.readPos) > 12000) {
-        this.started = true;
-      }
-    };
-  }
-  process(inputs, outputs) {
-    const outL = outputs[0][0];
-    const outR = outputs[0][1];
-    if (!this.started) {
-      outL.fill(0);
-      outR.fill(0);
-      return true;
-    }
-    const available = this.writePos - this.readPos;
-    const len = outL.length;
-    if (available < len) {
-      // Underrun — fade out last samples to avoid click
-      for (let i = 0; i < len; i++) {
-        if (i < available) {
-          const fade = (available - i) > this.fadeLen ? 1.0 : (available - i) / this.fadeLen;
-          outL[i] = this.buffer[this.readPos & (this.size - 1)] * fade;
-          outR[i] = this.bufferR[this.readPos & (this.size - 1)] * fade;
-          this.readPos++;
-        } else {
-          outL[i] = 0;
-          outR[i] = 0;
-        }
-      }
-    } else {
-      for (let i = 0; i < len; i++) {
-        outL[i] = this.buffer[this.readPos & (this.size - 1)];
-        outR[i] = this.bufferR[this.readPos & (this.size - 1)];
-        this.readPos++;
-      }
-    }
-    return true;
-  }
-}
-registerProcessor('stream-processor', StreamProcessor);
-`;
-
-async function setupWorklet(ctx) {
-  try {
-    const blob = new Blob([WORKLET_PROCESSOR_CODE], { type: 'application/javascript' });
-    const url = URL.createObjectURL(blob);
-    await ctx.audioWorklet.addModule(url);
-    URL.revokeObjectURL(url);
-    return true;
-  } catch (e) {
-    return false;
-  }
-}
-
-function _clearMobileStartupTimer() {
-  if (_mobileStartupTimer) {
-    clearTimeout(_mobileStartupTimer);
-    _mobileStartupTimer = null;
-  }
-}
-
-function createStreamingAudioContext() {
-  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-  try {
-    return new AudioContextClass({ sampleRate: STREAM_SR });
-  } catch (error) {
-    // Older iOS versions can reject a requested rate. A default-rate context
-    // still resamples the 22.05 kHz AudioBuffers and keeps preview interactive.
-    return new AudioContextClass();
-  }
-}
-
-function _startMobileStartupTimer(socket) {
-  _clearMobileStartupTimer();
-  if (!isMobile()) return;
-  _mobileStartupTimer = setTimeout(() => {
-    _mobileStartupTimer = null;
-    if (_previewWanted && ws === socket && !_mobileReceivedAudio) {
-      _fallbackToSegmented('timeout');
-    }
-  }, _MOBILE_WS_STARTUP_TIMEOUT_MS);
-}
-
-function _fallbackToSegmented(reason = 'network') {
-  if (_mobileFallbackActive || !_previewWanted) return;
-  registerPlaybackFailed('stream', reason);
-  const seed = currentSeed;
-  doPreviewSegmented({ fallback: true, seed });
-}
-
-function _handlePreviewConnectionFailure(socket) {
-  if (!_previewWanted || ws !== socket || _reconnectTimer) return;
-  _clearMobileStartupTimer();
-
-  const mobile = isMobile();
-  const maxReconnects = mobile ? _MOBILE_WS_MAX_RECONNECTS : _WS_MAX_RECONNECTS;
-  if (_wsReconnects < maxReconnects) {
-    _wsReconnects++;
-    const delay = mobile ? 750 : Math.min(1500 * _wsReconnects, 8000);
-    setStatus(`Stream lost — reconnecting… (${_wsReconnects}/${maxReconnects})`);
-    _reconnectTimer = setTimeout(() => {
-      _reconnectTimer = null;
-      if (_previewWanted) doPreview({ reconnect: true });
-    }, delay);
-    return;
-  }
-
-  if (mobile) {
-    _fallbackToSegmented('network');
-  } else {
-    registerPlaybackFailed('stream', 'network');
-    stopAudio();
-    setStatus('Connection error – tap play to retry');
-  }
-}
-
+let currentSeed = 42;
 let browserPreset = null;
 let browserSession = null;
-let playbackGeneration = 0;
 let browserCustomSeed = false;
-const browserAudioHint = 'Browser Audio supports presets, edits, morphing and WAV downloads. Other settings use Python.';
-
 // Share only metadata between auditions and the editor. Never retain decoded audio here.
 const browserConfigCache = new Map();
 function browserCustomConfig(params) {
@@ -8162,17 +7798,18 @@ function browserExportSignature(params) {
 function eligibleBrowserStandardExport(params = collectParams()) {
   if (!browserPreset || browserPreset.params !== currentParams || browserPreset.path !== currentPresetPath) return null;
   if (!browserPreset.id || browserCustomSeed || browserPreset.exportSignature !== browserExportSignature(params)) return null;
-  if (Number($('duration')?.value) !== 30 || $('format')?.value !== 'wav') return null;
+  if (Number($('duration')?.value) !== 30) return null;
   if ($('hires-toggle')?.dataset.state === '1' || $('normalize-loudness-toggle')?.dataset.state !== '1') return null;
   return browserPreset;
 }
 
 let browserRender = null;
 function browserWavRequest(params, fmt, hires, balanced) {
-  if (fmt !== 'wav' || hires || !browserPreset || browserPreset.params !== currentParams ||
+  if (!['wav','ogg','mp3','flac'].includes(fmt) || !browserPreset || browserPreset.params !== currentParams ||
       browserPreset.path !== currentPresetPath) return null;
-  const frames = Math.round(params.duration * 22050);
-  if (!Number.isSafeInteger(frames) || params.duration < 5 || 36 + frames * 4 > 0xffffffff ||
+  const rate = hires ? 48000 : 22050;
+  const frames = Math.round(params.duration * rate);
+  if (!Number.isSafeInteger(frames) || params.duration < 5 || 36 + frames * (hires ? 6 : 4) > 0xffffffff ||
       (!IS_LOCAL_WEB_INTERFACE && params.duration > 3600)) return null;
   const inputSeed = $('seed-value').valueAsNumber;
   const override = $('seed-lock').dataset.state === '1' && (browserCustomSeed || inputSeed !== 42);
@@ -8180,80 +7817,85 @@ function browserWavRequest(params, fmt, hires, balanced) {
   if (!Number.isInteger(seed) || seed < 0 || seed > (override ? 99999 : 0x7fffffff)) return null;
   const referenceSeed = browserPreset.playedSeed === undefined || browserPreset.playedReference;
   const fixed = referenceSeed && !override && balanced && eligibleBrowserStandardExport(params);
-  if (!fixed && $('playback-engine').value !== 'browser') return null;
-  return { selected: {...browserPreset}, fixed: fixed?.id, frames, seed, balanced };
+  return { selected: {...browserPreset}, fixed: fixed?.id, frames, seed, balanced, rate, fmt, hires };
 }
 
 async function browserWavBlob(request, params, signal) {
-  const { selected, fixed, frames, seed, balanced } = request;
+  const { selected, fixed, frames, seed, balanced, rate, fmt, hires } = request;
   let blob;
   if (fixed) {
-    const { renderBrowserStandardWav } = await import('/browser-audio/playback.mjs');
-    blob = new Blob([await renderBrowserStandardWav(fixed)], { type: 'audio/wav' });
+    const { renderBrowserStandardWav } = await import('./browser-audio/playback.mjs');
+    const reference = await renderBrowserStandardWav(fixed);
+    if (fmt === 'wav') blob = new Blob([reference], {type:'audio/wav'});
+    else {
+      const {runExport} = await import('./browser-audio/export-client.mjs');
+      blob = await runExport({reference, format:fmt}, signal, setProgress);
+    }
   } else {
     if (selected.custom && !selected.live) selected.live = await browserCustomConfig(selected.base);
-    if (!selected.live) throw new Error('Unsupported preset');
-    const plan = browserVoicePlan(params, selected, true);
+    let plan = selected.live && browserVoicePlan(params, selected, true);
+    if (!plan) plan = {config:structuredClone(await browserCustomConfig(params)), mix:browserLayerMix(params)};
     if (!plan?.config) throw new Error('Unsupported edits');
     plan.config.preset.duration = params.duration;
-    const { renderStandard } = await import('/browser-audio/export-client.mjs');
+    const { renderStandard } = await import('./browser-audio/export-client.mjs');
     blob = await renderStandard(plan, seed, balanced, signal, percent => {
       setProgress(percent);
-      setStatus(`Browser WAV ${percent}% · Stop to cancel`);
-    });
+      setStatus(`Browser ${fmt.toUpperCase()} ${percent}% · Stop to cancel`);
+    }, fmt, rate);
   }
   const data = await blob.slice(0, 44).arrayBuffer();
   signal.throwIfAborted();
-  if (blob.size !== 44 + frames * 4 || !isStandardBrowserWav(data, frames)) throw new Error('Invalid WAV');
+  const bytes = new Uint8Array(data);
+  const tag = new TextDecoder().decode(bytes.slice(0,4));
+  if (fmt === 'wav' && !validBrowserWav(data, frames, rate, hires ? 24 : 16) ||
+      fmt === 'flac' && tag !== 'fLaC' || fmt === 'ogg' && tag !== 'OggS' ||
+      fmt === 'mp3' && !(bytes[0] === 255 && (bytes[1] & 224) === 224)) {
+    throw Error('Invalid audio file');
+  }
   return blob;
 }
 
-function isStandardBrowserWav(data, frames) {
+function validBrowserWav(data, frames, rate, bits) {
   if (data.byteLength < 44) return false;
   const view = new DataView(data);
   return new TextDecoder().decode(new Uint8Array(data, 0, 4)) === 'RIFF' &&
     new TextDecoder().decode(new Uint8Array(data, 8, 4)) === 'WAVE' &&
-    view.getUint16(22, true) === 2 && view.getUint32(24, true) === 22050 &&
-    view.getUint32(4, true) === 36 + frames * 4 && view.getUint16(20, true) === 1 &&
-    view.getUint16(34, true) === 16 && view.getUint32(40, true) === frames * 4;
+    view.getUint16(22, true) === 2 && view.getUint32(24, true) === rate &&
+    view.getUint32(4, true) === 36 + frames * (bits / 4) && view.getUint16(20, true) === 1 &&
+    view.getUint16(34, true) === bits && view.getUint32(40, true) === frames * (bits / 4);
 }
 
-function usePythonFallback(reason, options = {}) {
-  $('playback-engine').value = 'python';
-  $('playback-engine-note').textContent = reason;
-  return doServerPreview(options);
+function browserPlaybackError(reason) {
+  stopAudio();
+  setStatus(reason);
 }
 
 function changePlaybackSeed() {
   browserCustomSeed = true;
-  if ($('playback-engine').value !== 'browser') return;
-  const preset = eligibleBrowserPreset();
-  if (preset) {
-    if (browserSession) doPreview({ restart: true });
-    return;
-  }
-  if (browserSession) usePythonFallback('Custom seed settings use Python playback.');
-  else {
-    $('playback-engine').value = 'python';
-    $('playback-engine-note').textContent = 'Custom seed settings use Python playback.';
-  }
+  if (browserSession) doPreview({restart:true});
 }
 
 async function doPreview(options = {}) {
   if (_morphingActive()) return doJourneyStream();
-  if (options.reconnect || $('playback-engine').value !== 'browser') return doServerPreview(options);
-  const preset = eligibleBrowserPreset();
+  if (!window.isSecureContext || !window.AudioContext || !window.AudioWorkletNode) {
+    return browserPlaybackError('Playback requires HTTPS and an AudioWorklet-compatible browser.');
+  }
+  let preset = eligibleBrowserPreset();
+  if (!preset && currentParams) {
+    // Structural edits need fresh coefficients. Only settings go to the API.
+    preset = browserPreset = {params:currentParams, path:currentPresetPath, base:collectParams(), custom:true};
+  }
   const explicitSeed = Number.isFinite(options.seed);
   const usesCustomSeed = explicitSeed || browserCustomSeed;
   if (!preset) {
-    return usePythonFallback('This preset or seed uses Python playback.', options);
+    return browserPlaybackError('Load a preset first.');
   }
   if (!options.restart && !explicitSeed &&
       browserSession?.preset === preset && browserSession.context.state !== 'running') {
     try {
       await browserSession.context.resume();
     } catch (error) {
-      if (browserSession?.preset === preset) usePythonFallback('Browser Audio could not resume. Using Python.');
+      if (browserSession?.preset === preset) browserPlaybackError('Audio could not resume. Press Play again.');
     }
     return;
   }
@@ -8263,7 +7905,7 @@ async function doPreview(options = {}) {
   if (requestedSeed !== undefined &&
       (!Number.isInteger(requestedSeed) || requestedSeed < 0 ||
        requestedSeed > (explicitSeed && preset.custom ? 0x7fffffff : 99999))) {
-    return usePythonFallback('This seed uses Python playback.', options);
+    return browserPlaybackError('Choose a seed from 0 to 99999.');
   }
   return doBrowserPreview(preset, requestedSeed);
 }
@@ -8271,19 +7913,15 @@ async function doPreview(options = {}) {
 async function doBrowserPreview(preset, requestedSeed) {
   stopAudio();
   void stopGalleryAudition();
-  if (_journeyPreviewCtx) {
-    _journeyPreviewCtx.close().catch(() => {});
-    _journeyPreviewCtx = null;
-  }
   audioStartTracked = false;
   markAudioStartRequested();
   registerPlaybackRequested('stream');
   let session;
 
-  function fallback() {
+  function failPlayback() {
     if (session && browserSession !== session) return;
     registerPlaybackFailed('stream', 'unsupported');
-    usePythonFallback('Browser Audio failed. Using Python playback.', { seed: requestedSeed });
+    browserPlaybackError('Playback unavailable. Check your connection or try a different preset.');
   }
 
   try {
@@ -8304,12 +7942,12 @@ async function doBrowserPreview(preset, requestedSeed) {
     };
     context.addEventListener('statechange', showState);
     const [module, , config] = await Promise.all([
-      import('/browser-audio/playback.mjs'), context.resume(),
+      import('./browser-audio/playback.mjs'), context.resume(),
       preset.custom && !preset.live ? browserCustomConfig(preset.base) : preset.live,
     ]);
     if (!active()) return;
     if (preset.custom) {
-      if (!config) return usePythonFallback('This preset uses Python playback.', {seed: requestedSeed});
+      if (!config) return browserPlaybackError('Unsupported browser settings. Undo the edit or choose another preset.');
       preset.live = config;
     }
 
@@ -8325,7 +7963,18 @@ async function doBrowserPreview(preset, requestedSeed) {
       showState();
       registerAudioPlaybackStarted(currentAnalyticsSource, 'stream');
     }
-    session.voice = module.createEditableVoice(context, preset.id, analyser, { active, failed: fallback, started }, requestedSeed);
+    function meters(peaks) {
+      peaks.forEach((peak, i) => {
+        const bar = $('layer-meter-' + i);
+        if (!bar) return;
+        const db = 20 * Math.log10(Math.max(peak, 0.001));
+        bar.style.width = Math.min(100, (db + 60) * 100 / 60) + '%';
+        bar.style.background = db > -3 ? '#f65' : db > -12 ? '#fb4' : '#22cc44';
+      });
+    }
+    session.voice = module.createEditableVoice(context, preset.id, analyser, {
+      active, failed: failPlayback, started, meters, crossfade: () => Number($('live-xfade').value),
+    }, requestedSeed);
     session.voice.update(initialPlan);
     if (!active()) return;
 
@@ -8333,195 +7982,17 @@ async function doBrowserPreview(preset, requestedSeed) {
     startAurora();
   } catch (error) {
     if (browserSession === session || !session) console.warn('Browser Audio startup failed:', error);
-    fallback();
+    failPlayback();
   }
-}
-
-async function doServerPreview(options = {}) {
-  const reconnecting = options && options.reconnect === true;
-  const requestedSeed = Number(options && options.seed);
-  if (!reconnecting) {
-    _wsReconnects = 0;
-    audioStartTracked = false;
-    markAudioStartRequested();
-  }
-  const reconnectCount = _wsReconnects;
-
-  const params = collectParams();
-  if (!params) { setStatus('Load a preset first'); return; }
-  if (!reconnecting) registerPlaybackRequested('stream');
-
-  stopAudio();
-  const generation = playbackGeneration;
-  _wsReconnects = reconnectCount;
-  _previewWanted = true;
-  _mobileFallbackActive = false;
-  _mobileReceivedAudio = false;
-  const previewSeed = reconnecting
-    ? currentSeed
-    : (Number.isFinite(requestedSeed) ? requestedSeed : $('seed-lock').dataset.state === '1'
-      ? (parseInt($('seed-value').value) || 42)
-      : Math.floor(Math.random() * 99999));
-  currentSeed = previewSeed;
-
-  const serverSR = STREAM_SR;  // matches server STREAM_SAMPLE_RATE
-  // sampleRate: STREAM_SR ensures each 1024-sample chunk maps to exactly 1024 context samples,
-  // eliminating the fractional-sample overlap/gap that causes clicks in high-frequency layers.
-  try {
-    streamingCtx = createStreamingAudioContext();
-    if (streamingCtx.state === 'suspended') await streamingCtx.resume();
-  } catch (error) {
-    if (generation !== playbackGeneration) return;
-    registerPlaybackFailed('stream', analyticsPlaybackFailureReason(error, 'unsupported'));
-    stopAudio();
-    setStatus('Audio streaming is unavailable in this browser');
-    return;
-  }
-
-  if (generation !== playbackGeneration) return;
-
-  // Keep AudioContext alive while waiting for WS/Render cold start (iOS suspends after inactivity)
-  startCtxKeepAlive();
-  startMeterPolling();
-
-  nextPlayTime = 0;
-  chunksBuffered = 0;
-
-  const streamAnalyser = startSpectrum(streamingCtx);
-  startupGain = streamingCtx.createGain();
-  startupGain.gain.value = 0;          // start silent — ramp scheduled on first chunk
-  streamAnalyser.connect(startupGain);
-  startupGain.connect(monitorInputFor(streamingCtx));
-  drawSpectrum();
-  startAurora();
-
-  // AudioWorklet disabled — BufferSource scheduling is more reliable without SharedArrayBuffer
-  const useWorklet = false;
-  workletNode = null;
-
-  setStatus('Connecting…');
-  try {
-    ws = new WebSocket(wsUrl('/ws/preview'));
-  } catch (error) {
-    registerPlaybackFailed('stream', analyticsPlaybackFailureReason(error, 'network'));
-    stopAudio();
-    setStatus('Connection error – tap play to retry');
-    return;
-  }
-  ws.binaryType = 'arraybuffer';
-  const previewSocket = ws;
-  _startMobileStartupTimer(previewSocket);
-
-  ws.onopen = () => {
-    if (!_previewWanted || ws !== previewSocket) return;
-    ws.send(JSON.stringify({ action: 'start', params, seed: previewSeed }));
-    _lastLiveParams = JSON.parse(JSON.stringify(params));
-    isStreaming = true;
-    setStatus('Buffering…');
-    setLiveIndicator(true);
-  };
-
-  ws.onmessage = (event) => {
-    if (!_previewWanted || ws !== previewSocket) return;
-    if (typeof event.data === 'string') {
-      const msg = JSON.parse(event.data);
-      if (msg.status === 'meters') {
-        updateLayerMeters(msg.layers || []);
-        return;
-      }
-      if (msg.status === 'stopped') { setStatus('Stopped'); return; }
-      if (msg.status === 'reload_required') {
-        const params = collectParams();
-        if (params) {
-          const xfadeSecs = parseFloat($('live-xfade').value) || 1.0;
-          sendFullLiveReload(params, xfadeSecs);
-        }
-        return;
-      }
-      if (msg.error) {
-        registerPlaybackFailed('stream', 'unknown');
-        setStatus(`Error: ${msg.error}`);
-        return;
-      }
-      return;
-    }
-
-    if (!streamingCtx || streamingCtx.state === 'closed') return;
-
-    if (!_mobileReceivedAudio) {
-      _mobileReceivedAudio = true;
-      _wsReconnects = 0;
-      _clearMobileStartupTimer();
-    }
-
-    // Resume context if iOS suspended it while waiting for data
-    if (streamingCtx.state === 'suspended') streamingCtx.resume().catch(() => {});
-
-    const pcm16 = new Int16Array(event.data);
-    const numSamples = pcm16.length / 2;
-    const left = new Float32Array(numSamples);
-    const right = new Float32Array(numSamples);
-
-    for (let i = 0; i < numSamples; i++) {
-      left[i] = pcm16[i * 2] / 32768;
-      right[i] = pcm16[i * 2 + 1] / 32768;
-    }
-
-    chunksBuffered++;
-
-    if (useWorklet && workletNode) {
-      // Send PCM to worklet ring buffer (transfer ownership for zero-copy)
-      workletNode.port.postMessage({ left, right }, [left.buffer, right.buffer]);
-      if (chunksBuffered === PRE_BUFFER_CHUNKS) { setStatus('▶ Streaming…'); setLiveIndicator(false); }
-    } else {
-      // Fallback: BufferSource scheduling
-      const buffer = streamingCtx.createBuffer(2, numSamples, serverSR);
-      buffer.getChannelData(0).set(left);
-      buffer.getChannelData(1).set(right);
-
-      if (chunksBuffered === PRE_BUFFER_CHUNKS) {
-        nextPlayTime = streamingCtx.currentTime + 0.05;
-        setStatus('▶ Streaming…');
-        setLiveIndicator(false);
-        registerAudioPlaybackStarted(currentAnalyticsSource, 'stream');
-        stopCtxKeepAlive(); // real audio flowing, no longer need keepalive
-        // Smooth fade-in: 0 → 1 over 80ms to avoid the hard silence→audio click
-        if (startupGain) {
-          startupGain.gain.setValueAtTime(0, nextPlayTime);
-          startupGain.gain.linearRampToValueAtTime(1.0, nextPlayTime + 0.08);
-        }
-      }
-
-      if (chunksBuffered >= PRE_BUFFER_CHUNKS) {
-        const source = streamingCtx.createBufferSource();
-        source.buffer = buffer;
-        source.connect(spectrumAnalyser || monitorInputFor(streamingCtx));
-        const now = streamingCtx.currentTime;
-        if (nextPlayTime < now)
-          // MANT-18: recovery gap instead of hard-snap — brief smooth pause, not a click
-          nextPlayTime = now + PRE_BUFFER_CHUNKS * (CHUNK_SIZE / STREAM_SR) + 0.05;
-        source.start(nextPlayTime);
-        nextPlayTime += buffer.duration;
-        // Release node after playback to prevent memory buildup
-        source.onended = () => { try { source.disconnect(); } catch(e) {} };
-      }
-
-    }
-  };
-
-  // Desktop retries transient failures; mobile makes one quick retry, then
-  // falls back to render-ahead segments for browsers with fragile WebSockets.
-  ws.onerror = () => _handlePreviewConnectionFailure(previewSocket);
-  ws.onclose = () => _handlePreviewConnectionFailure(previewSocket);
 }
 
 function stopAudio() {
-  playbackGeneration++;
   journeyController?.abort();
   journeyController = null;
   const previousBrowser = browserSession;
   browserSession = null;
   if (previousBrowser) {
+    document.querySelectorAll('.layer-meter').forEach(bar => { bar.style.width = '0%'; });
     clearTimeout(previousBrowser.timer);
     previousBrowser.voice?.stop();
     if (previousBrowser.context.state !== 'closed') previousBrowser.context.close().catch(() => {});
@@ -8529,37 +8000,14 @@ function stopAudio() {
   finishSupportPlaybackMeter();
   stopPlaybackMilestones();
   isStreaming = false;
-  _previewWanted = false;
-  _mobileFallbackActive = false;
-  _mobileReceivedAudio = false;
-  _clearMobileStartupTimer();
-  if (_reconnectTimer) {
-    clearTimeout(_reconnectTimer);
-    _reconnectTimer = null;
-  }
-  _wsReconnects  = 0;
   _currentMorphingStep = -1;  // reset morphing step highlight
   _updateMorphingStepHighlight();
-  stopCtxKeepAlive();
-  stopMeterPolling();
   stopAurora();
   stopSpectrum();
-  if (ws) {
-    if (ws.readyState === WebSocket.OPEN) {
-      try { ws.send(JSON.stringify({ action: 'stop' })); } catch(e) {}
-    }
-    if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
-      try { ws.close(); } catch(e) {}
-    }
-  }
-  ws = null;
-  _lastLiveParams = null;
   if (streamingCtx && streamingCtx.state !== 'closed') {
     streamingCtx.close().catch(() => {});
   }
   streamingCtx = null;
-  chunksBuffered = 0;
-  startupGain = null;
   // Stop rendered audio playback
   if (playbackSource) {
     try { playbackSource.stop(); } catch(e) {}
@@ -8569,154 +8017,21 @@ function stopAudio() {
     playbackCtx.close().catch(() => {});
   }
   playbackCtx = null;
-  // MANT-16: segment player cleanup
-  _segPlaying = false;
-  _segSession++;
-  if (_segToken) {
-    fetch(apiUrl('/api/preview-segment/' + _segToken), { method: 'DELETE' }).catch(() => {});
-    _segToken = null;
-  }
-  if (_segCtx && _segCtx.state !== 'closed') {
-    _segCtx.close().catch(() => {});
-  }
-  _segCtx = null;
   setStatus('STOPPED');
   setLiveIndicator(false);
 }
 
 
-// ── MANT-17: Mobile detection ─────────────────────────────────────────────────
-function isMobile() {
-  const ua = navigator.userAgent || '';
-  if (/Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)) return true;
-  // iPadOS 13+ reports as "Macintosh" but has touch points
-  if (navigator.maxTouchPoints > 1 && /Macintosh/i.test(ua)) return true;
-  return false;
+function downloadAudio(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
-
-// ── MANT-16: Segmented render-then-play compatibility fallback ───────────────
-async function doPreviewSegmented(options = {}) {
-  const fallback = options && options.fallback === true;
-  const requestedSeed = Number(options && options.seed);
-  if (!fallback) {
-    audioStartTracked = false;
-    markAudioStartRequested();
-  }
-  stopAudio();
-  const params = collectParams();
-  if (!params) { setStatus('Load a preset first'); return; }
-  registerPlaybackRequested('segmented');
-
-  _mobileFallbackActive = fallback;
-  _segParams = params;
-  _segSeed = Number.isFinite(requestedSeed)
-    ? requestedSeed
-    : ($('seed-lock').dataset.state === '1'
-      ? (parseInt($('seed-value').value) || 42)
-      : Math.floor(Math.random() * 99999));
-  currentSeed   = _segSeed;
-  _segToken     = null;
-  _segNextStart = 0;
-  _segPlaying   = true;
-  isStreaming   = true;
-  const segmentSession = ++_segSession;
-
-  try {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) throw new Error('AudioContext unsupported');
-    _segCtx = new AudioContextClass();
-    if (_segCtx.state === 'suspended') await _segCtx.resume();
-  } catch (error) {
-    registerPlaybackFailed('segmented', analyticsPlaybackFailureReason(error, 'unsupported'));
-    stopAudio();
-    setStatus('Compatibility playback is unavailable in this browser');
-    return;
-  }
-
-  // Mobile uses segmented playback instead of the WebSocket stream, so it
-  // needs its own analyser graph to drive both visualizers.
-  const segmentAnalyser = startSpectrum(_segCtx);
-  segmentAnalyser.connect(monitorInputFor(_segCtx));
-
-  startMeterPolling();
-  drawSpectrum();
-  startAurora();
-  setStatus(fallback ? 'Compatibility mode — buffering…' : 'Buffering…');
-  setLiveIndicator(true);
-
-  await _fetchAndPlaySegment(true, segmentSession);
-}
-
-async function _fetchAndPlaySegment(isFirst, segmentSession) {
-  if (!_segPlaying || !_segCtx || segmentSession !== _segSession) return;
-
-  let failureStage = 'network';
-  try {
-    const resp = await fetch(apiUrl('/api/preview-segment'), {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({
-        params:    _segParams,
-        seed:      _segSeed,
-        segment_s: 25,
-        token:     _segToken,
-      }),
-    });
-
-    if (!resp.ok) {
-      const error = new Error(`Server error ${resp.status}`);
-      error.analyticsReason = resp.status === 415 ? 'unsupported' : 'unknown';
-      throw error;
-    }
-
-    _segToken = resp.headers.get('X-Segment-Token') || _segToken;
-    const arrayBuf = await resp.arrayBuffer();
-    if (!_segPlaying || !_segCtx || segmentSession !== _segSession) return;
-
-    failureStage = 'decode';
-    const audioBuf = await _segCtx.decodeAudioData(arrayBuf);
-    if (!_segPlaying || !_segCtx || segmentSession !== _segSession) return;
-
-    const source = _segCtx.createBufferSource();
-    source.buffer = audioBuf;
-    source.connect(spectrumAnalyser);
-
-    const now     = _segCtx.currentTime;
-    const startAt = isFirst ? now + 0.15 : Math.max(now + 0.05, _segNextStart);
-    source.start(startAt);
-    _segNextStart = startAt + audioBuf.duration;
-
-    if (isFirst) {
-      registerAudioPlaybackStarted(currentAnalyticsSource, 'segmented');
-      setStatus(_mobileFallbackActive ? '▶ Playing — compatibility mode' : '▶ Playing…');
-      setLiveIndicator(false);
-    }
-
-    source.onended = () => { try { source.disconnect(); } catch(e) {} };
-
-    // Prefetch next segment 8 s before current ends so the server has render time
-    const msTillPrefetch = Math.max(200, (_segNextStart - _segCtx.currentTime - 8) * 1000);
-    setTimeout(() => {
-      if (_segPlaying && segmentSession === _segSession) {
-        _fetchAndPlaySegment(false, segmentSession);
-      }
-    }, msTillPrefetch);
-
-  } catch(e) {
-    console.warn('[seg] fetch error:', e);
-    const fallbackReason = failureStage === 'decode' ? 'decode' : 'network';
-    registerPlaybackFailed('segmented', e.analyticsReason || analyticsPlaybackFailureReason(e, fallbackReason));
-    if (_segPlaying && segmentSession === _segSession) {
-      setStatus('Buffering…');
-      setTimeout(() => {
-        if (_segPlaying && segmentSession === _segSession) {
-          _fetchAndPlaySegment(isFirst, segmentSession);
-        }
-      }, 3000);
-    }
-  }
-}
-
 
 async function doRender() {
   if (browserRender) return;
@@ -8740,161 +8055,32 @@ async function doRender() {
   const fmt = $('format').value;
   const settings = { normalize_loudness: $('normalize-loudness-toggle').dataset.state === '1' };
   const browserExport = browserWavRequest(params, fmt, hires, settings.normalize_loudness);
-  const seed = browserExport?.seed ?? currentSeed;
   if (browserExport) {
     browserRender = new AbortController();
     try {
       setStatus('RENDERING IN BROWSER…');
       const blob = await browserWavBlob(browserExport, params, browserRender.signal);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${params.name || 'MANTICE'} browser.wav`;
-      link.click();
-      URL.revokeObjectURL(url);
-      setStatus(`✓ Downloaded browser WAV (${(blob.size / (1024 * 1024)).toFixed(1)} MB)`);
-      trackUsage('render_completed', { format: 'wav', quality: 'standard', duration: analyticsDuration(duration),
-        normalized: settings.normalize_loudness ? 'on' : 'off', engine: 'browser' });
+      browserRender.signal.throwIfAborted();
+      downloadAudio(blob, `${params.name || 'MANTICE'} browser.${fmt}`);
+      setStatus(`✓ Downloaded browser ${fmt.toUpperCase()} (${(blob.size / (1024 * 1024)).toFixed(1)} MB)`);
+      trackUsage('render_completed', {format:fmt, quality:hires ? 'hires' : 'standard',
+        duration:analyticsDuration(duration), normalized:settings.normalize_loudness ? 'on' : 'off', engine:'browser'});
+      addSupportUnits((duration / 60) * (hires ? 2 : 1));
+      maybeShowSupportPrompt('render');
       return;
     } catch (error) {
       if (browserRender.signal.aborted) {
         setStatus('Browser export cancelled');
         return;
       }
-      console.warn('[browser export] falling back to Python:', error);
-      setStatus('Browser export unavailable — using Python…');
+      trackUsage('workflow_failed', {workflow:'render', reason:'unsupported'});
+      setStatus('Export failed: ' + error.message);
     } finally {
       browserRender = null;
       setProgress(0);
     }
-  }
-
-  
-  // Protect the hosted backend; local web renders use the user's own resources.
-  if (!IS_LOCAL_WEB_INTERFACE && hires && duration > 30) {
-    trackUsage('workflow_failed', { workflow: 'render', reason: 'unsupported' });
-    setStatus('Hosted Hi-Res renders are limited to 30s (run Mantice locally for longer renders)');
-    setTimeout(() => setStatus(''), 3000);
-    return;
-  }
-  
-  setStatus(`RENDERING ${duration}s…`);
-  setProgress(0);
-
-  // Estimate render time (~1s per 3s of audio with current engine)
-  const estSeconds = Math.ceil(duration / 3);
-  let elapsed = 0;
-  const progressInterval = setInterval(() => {
-    elapsed++;
-    const pct = Math.min((elapsed / estSeconds) * 90, 90);
-    setProgress(pct);
-    setStatus(`RENDERING ${duration}s… ${elapsed}s elapsed`);
-  }, 1000);
-
-  let renderPhase = 'request';
-  // hires already declared above for validation
-  try {
-    const controller = new AbortController();
-    // No timeout — render can take minutes for long durations
-    const res = await fetch(apiUrl('/api/render'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          params, format: fmt, hires, seed, ...settings,
-        }),
-      signal: controller.signal
-    });
-
-    clearInterval(progressInterval);
-
-    if (!res.ok) {
-      let errMsg = res.statusText;
-      try { const err = await res.json(); errMsg = err.error || errMsg; } catch(e) {}
-      setStatus(`RENDER FAILED: ${errMsg}`);
-      setProgress(0);
-      trackUsage('workflow_failed', {
-        workflow: 'render',
-        reason: res.status >= 500 ? 'server' : 'validation',
-      });
-      return;
-    }
-
-    setProgress(100);
-    setStatus('ENCODING…');
-
-    // Download
-    const blob = await res.blob();
-    if (blob.size === 0) {
-      setStatus('RENDER FAILED: empty response');
-      setProgress(0);
-      trackUsage('workflow_failed', { workflow: 'render', reason: 'server' });
-      return;
-    }
-
-    const exportPath = res.headers.get('X-Export-Path') || '';
-    const disposition = res.headers.get('Content-Disposition') || '';
-    const filenameMatch = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
-    const filename = filenameMatch ? filenameMatch[1].replace(/['"]/g, '').trim() : `MANTICE_render.${fmt}`;
-
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-
-    // Also download the preset YAML alongside the audio
-    try {
-      const yamlRes = await fetch(apiUrl('/api/export-preset'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ params })
-      });
-      if (yamlRes.ok) {
-        const yamlBlob = await yamlRes.blob();
-        const yamlName = (params.name || 'preset').replace(/[^a-zA-Z0-9 \-_]/g, '').trim() + '.yaml';
-        const ya = document.createElement('a');
-        ya.href = URL.createObjectURL(yamlBlob);
-        ya.download = yamlName;
-        document.body.appendChild(ya);
-        ya.click();
-        document.body.removeChild(ya);
-        URL.revokeObjectURL(ya.href);
-      }
-    } catch (_) { /* preset download is best-effort */ }
-
-    // Decode audio for waveform display and playback
-    renderedBlob = blob;
-    renderPhase = 'decode';
-    const arrayBuf = await blob.arrayBuffer();
-    const decodeCtx = new (window.AudioContext || window.webkitAudioContext)();
-    renderedBuffer = await decodeCtx.decodeAudioData(arrayBuf);
-    decodeCtx.close();
-    drawStaticAurora(renderedBuffer);
-    showRenderedSpectrum(renderedBuffer);
-    // Don't auto-start streaming after render - let user click Play manually
-
-    const sizeMB = (blob.size / (1024*1024)).toFixed(1);
-    trackUsage('render_completed', {
-      format: String(fmt).toLowerCase(),
-      quality: hires ? 'hires' : 'standard',
-      duration: analyticsDuration(duration),
-      normalized: settings.normalize_loudness ? 'on' : 'off',
-    });
-    addSupportUnits((duration / 60) * (hires ? 2 : 1));
-    maybeShowSupportPrompt('render');
-    setStatus(`✓ Downloaded: ${filename} (${sizeMB} MB)`);
-    setTimeout(() => { setProgress(0); }, 3000);
-  } catch (e) {
-    clearInterval(progressInterval);
-    setStatus(`RENDER ERROR: ${e.message}`);
-    setProgress(0);
-    trackUsage('workflow_failed', {
-      workflow: 'render',
-      reason: renderPhase === 'decode' ? 'decode' : 'network',
-    });
+  } else {
+    setStatus('Check the preset, seed and export duration.');
   }
 }
 
@@ -9641,18 +8827,17 @@ async function stopGalleryAudition() {
   active.cancel?.();
   try { active.source?.stop(); } catch (_) {}
   try { await active.context?.close(); } catch (_) {}
-  if (active.token) fetch(apiUrl('/api/preview-segment/' + active.token), { method: 'DELETE' }).catch(() => {});
   const preset = active.preset || galleryPresets.find(item => item.id === active.id);
   if (preset) setGalleryAuditionButtons(preset, 'idle');
 }
 
 async function startBrowserAudition(session, params, seed, duration) {
   const { context } = session;
-  if ($('playback-engine').value !== 'browser' || !context.audioWorklet) return false;
+  if (!context.audioWorklet) return false;
   const active = () => galleryAudition === session;
   try {
     const [module, config] = await Promise.all([
-      import('/browser-audio/playback.mjs'), browserCustomConfig(params),
+      import('./browser-audio/playback.mjs'), browserCustomConfig(params),
     ]);
     if (!active() || !config) return false;
     const output = context.createGain();
@@ -9662,7 +8847,7 @@ async function startBrowserAudition(session, params, seed, duration) {
         if (!active()) return;
         if (session.source) {
           void stopGalleryAudition();
-          setStatus('Browser audition stopped. Try Python playback.');
+          setStatus('Audition unavailable in this browser.');
         } else {
           voice.stop();
           output.disconnect();
@@ -9706,27 +8891,7 @@ async function auditionGalleryPreset(preset) {
     let duration = preset.previewSeconds || 8;
     const local = await startBrowserAudition(session, loadedParams, seed, duration);
     if (galleryAudition !== session) return;
-    if (!local) {
-      const response = await fetch(apiUrl('/api/preview-segment'), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ params: loadedParams, seed, segment_s: duration }),
-      });
-      if (!response.ok) throw new Error(`Preview failed (${response.status})`);
-      session.token = response.headers.get('X-Segment-Token');
-      if (galleryAudition !== session) {
-        if (session.token) fetch(apiUrl('/api/preview-segment/' + session.token), {method: 'DELETE'}).catch(() => {});
-        return;
-      }
-      const buffer = await context.decodeAudioData(await response.arrayBuffer());
-      if (galleryAudition !== session) return;
-      duration = buffer.duration;
-      const source = context.createBufferSource();
-      source.buffer = buffer;
-      source.connect(monitorInputFor(context));
-      session.source = source;
-      source.onended = () => { if (galleryAudition === session) stopGalleryAudition(); };
-      source.start();
-    }
+    if (!local) throw Error('Unsupported browser settings or audio unavailable.');
     const startedAt = context.currentTime;
     trackUsage('gallery_auditioned', { kind: preset.isCandidate ? 'candidate' : 'community' });
     addSupportUnits(0.15);
@@ -11861,44 +11026,18 @@ function init() {
   initGenerationHistory();
   initParamSliderUX();
 
-  // Fetch running commit SHA and update the version link in settings.
-  // Primary: /api/version from the backend (exact deployed SHA).
-  // Fallback: GitHub public API (works even when backend is sleeping / deploying).
-  (async () => {
-    const REPO = 'bassimatte/mantice';
-    const BASE = 'https://github.com/' + REPO;
-    function _applyVersion(sha) {
-      const el = $('app-version-link');
-      if (!el) return;
-      el.textContent = sha.slice(0, 7);
-      el.href = `${BASE}/commit/${sha}`;
-      el.title = `GitHub commit ${sha.slice(0, 7)}`;
-    }
-    // Try backend first (non-blocking); treat "unknown" as missing
-    try {
-      const v = await api('/api/version');
-      if (v && v.sha && v.sha !== 'unknown') { _applyVersion(v.sha); return; }
-    } catch (_) {}
-    // Fallback: GitHub public API (no auth needed, 60 req/hr limit)
-    try {
-      const r = await fetch(`https://api.github.com/repos/${REPO}/commits/main?per_page=1`);
-      const d = await r.json();
-      if (d && d.sha) _applyVersion(d.sha);
-    } catch (_) {}
-  })();
+  // Show only a version reported by the running service.
+  api('/api/version').then(({sha}) => {
+    const link = $('app-version-link');
+    if (!link || !/^[0-9a-f]{7,40}$/i.test(sha)) return;
+    link.textContent = sha.slice(0, 7);
+    link.href = `https://github.com/bassimatte/mantice/commit/${sha}`;
+    link.title = `Backend commit ${sha.slice(0, 7)}`;
+  });
 
   // Transport buttons
   $('btn-preview').addEventListener('click', doPreview);
   $('btn-stop').addEventListener('click', stopAudioAndMaybeSupport);
-  const engineSelect = $('playback-engine');
-  engineSelect.value = 'python';
-  if (!MANTICE_API_BASE && window.isSecureContext && window.AudioWorkletNode && window.AudioContext) {
-    $('playback-engine-settings').style.display = '';
-  }
-  engineSelect.addEventListener('change', () => {
-    $('playback-engine-note').textContent = browserAudioHint;
-    if (journeyController || browserSession || _previewWanted || _segPlaying) doPreview();
-  });
   $('seed-value').addEventListener('change', changePlaybackSeed);
 
 
@@ -12027,7 +11166,6 @@ function init() {
   });
   if (IS_LOCAL_WEB_INTERFACE) {
     $('duration').removeAttribute('max');
-    $('hires-toggle').title = '48kHz / 24-bit (no artificial duration limit in the local web interface)';
   }
   initToggle('seed-lock', changePlaybackSeed);
 
@@ -12054,7 +11192,7 @@ function init() {
   function linkSlider(sliderId, valId, formatter) {
     const handler = () => {
       $(valId).textContent = formatter($(sliderId).value);
-      if (currentParams && browserPreset?.params === currentParams && $('playback-engine').value === 'browser') {
+      if (currentParams && browserPreset?.params === currentParams) {
         const key = sliderId.split('-')[0];
         const field = ['binaural', 'reverb', 'earth', 'air', 'saturation'].includes(key) ? key
           : ['comp', 'output', 'eq'].includes(key) ? 'master' : null;
@@ -12513,7 +11651,7 @@ function renderJourneyCard() {
 function _journeyPayload(preview) {
   const input = $('seed-value').valueAsNumber;
   const locked = $('seed-lock').dataset.state === '1' && Number.isInteger(input) && input >= 0 && input <= 99999;
-  const fmt = preview ? 'ogg' : ($('format')?.value || 'mp3');
+  const fmt = $('format').value;
   return {
     steps: currentJourney.steps
       .filter(s => s.presetPath)
@@ -12525,32 +11663,16 @@ function _journeyPayload(preview) {
       })),
     loop: currentJourney.loop,
     format: fmt,
+    hires: $('hires-toggle').dataset.state === '1',
     seed: locked ? input : currentSeed,
     preview: !!preview,
   };
 }
 
-async function _browserJourneySteps() {
-  if (currentJourney.loop !== 'none') return null;
-  const steps = currentJourney.steps.filter(s => s.presetPath);
-  if (!steps.length || steps.length !== currentJourney.steps.length) return null;
-  const result = [];
-  for (const step of steps) {
-    const data = await api(`/api/preset/load?path=${encodeURIComponent(step.presetPath)}`);
-    if (!data?.ok || !data.browser_audio) return null;
-    if (step.presetParams && JSON.stringify(step.presetParams) !== JSON.stringify(data.params)) return null;
-    const hold = (parseFloat(step.holdMin) || 0) * 60;
-    const morph = (parseFloat(step.morphMin) || 0) * 60;
-    if (!(hold > 0) || morph !== 0) return null;
-    result.push({ presetId: data.browser_audio, hold_s: hold, morph_s: morph });
-  }
-  return result;
-}
-
 let journeyController = null;
 
 async function browserJourney(payload, controller, context, output, callbacks) {
-  const {runJourney, stepAutomation} = await import('/browser-audio/journey-client.mjs');
+  const {runJourney, stepAutomation} = await import('./browser-audio/journey-client.mjs');
   const loaded = new Map();
   async function resolveStep(step) {
     const path = step.preset_path;
@@ -12581,7 +11703,7 @@ async function playBrowserJourney(payload) {
     const context = streamingCtx = new AudioContext();
     const analyser = startSpectrum(context);
     analyser.connect(monitorInputFor(context));
-    await Promise.all([context.resume(), import('/browser-audio/journey-client.mjs')]);
+    await Promise.all([context.resume(), import('./browser-audio/journey-client.mjs')]);
     if (controller.signal.aborted) return;
     await browserJourney(payload, controller, context, analyser, {
       step(index) {
@@ -12605,333 +11727,47 @@ async function playBrowserJourney(payload) {
     maybeShowSupportPrompt('listening');
   } catch (error) {
     if (controller.signal.aborted) return;
-    console.warn('[browser journey] falling back to Python', error);
-    stopAudio();
-    $('playback-engine').value = 'python';
-    $('playback-engine-note').textContent = 'Browser journey unavailable. Using Python.';
-    return payload.preview ? doJourneyPreview() : doJourneyStream();
+    registerPlaybackFailed('stream', 'unsupported');
+    browserPlaybackError('Journey stopped: ' + error.message);
   }
 }
 
-let _journeyPreviewCtx = null;
+function doJourneyPreview() { return doJourneyStream(true); }
 
-async function doJourneyPreview() {
-  const payload = _journeyPayload(true);
-  if (!payload.steps.length) { setStatus('Add at least one preset to preview'); return; }
+function doJourneyStream(preview = false) {
+  const payload = _journeyPayload(preview);
+  if (!payload.steps.length) return setStatus('Add a preset to play.');
   trackFeatureUsed('journey');
-  // Stop existing preview
-  if (_journeyPreviewCtx) { try { _journeyPreviewCtx.close(); } catch(_){} _journeyPreviewCtx = null; }
   stopAudio();
-  const generation = playbackGeneration;
   audioStartTracked = false;
   markAudioStartRequested();
-  registerPlaybackRequested('rendered');
-  if ($('playback-engine').value === 'browser') return playBrowserJourney(payload);
-  setStatus('Rendering journey preview…');
-  let failureStage = 'network';
-  try {
-    const browserSteps = await _browserJourneySteps();
-    if (browserSteps) {
-      try {
-        const { renderBrowserJourneyWav } = await import('/browser-audio/playback.mjs');
-        const arrayBuf = await renderBrowserJourneyWav(browserSteps);
-        if (generation !== playbackGeneration) return;
-        failureStage = 'decode';
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        _journeyPreviewCtx = ctx;
-        const audioBuf = await ctx.decodeAudioData(arrayBuf.slice(0));
-        const source = ctx.createBufferSource();
-        source.buffer = audioBuf;
-        source.connect(monitorInputFor(ctx));
-        source.start();
-        registerAudioPlaybackStarted('journey', payload.preview ? 'journey_preview' : 'journey_stream');
-        trackUsage('journey_action', { action: 'preview', engine: 'browser' });
-        addSupportUnits(audioBuf.duration / 60);
-        setStatus('▶ Playing Browser Audio journey preview…');
-        source.onended = () => {
-          stopPlaybackMilestones();
-          ctx.close();
-          if (_journeyPreviewCtx === ctx) _journeyPreviewCtx = null;
-          setStatus('READY');
-          maybeShowSupportPrompt('listening');
-        };
-        return;
-      } catch (browserError) {
-        console.warn('[browser journey preview] falling back to Python:', browserError);
-        setStatus('Browser journey unavailable — using Python…');
-      }
-    }
-    const res = await fetch(apiUrl('/api/render-journey'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: res.statusText }));
-      throw new Error(err.error || res.statusText);
-    }
-    const arrayBuf = await res.arrayBuffer();
-    if (generation !== playbackGeneration) return;
-    failureStage = 'decode';
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) {
-      const error = new Error('AudioContext unsupported');
-      error.analyticsReason = 'unsupported';
-      throw error;
-    }
-    const ctx = new AudioContextClass();
-    _journeyPreviewCtx = ctx;
-    const audioBuf = await ctx.decodeAudioData(arrayBuf);
-    if (generation !== playbackGeneration) {
-      if (_journeyPreviewCtx === ctx) _journeyPreviewCtx = null;
-      if (ctx.state !== 'closed') await ctx.close();
-      return;
-    }
-    const source = ctx.createBufferSource();
-    source.buffer = audioBuf;
-    source.connect(monitorInputFor(ctx));
-    source.start();
-    registerAudioPlaybackStarted('journey', 'journey_preview');
-    trackUsage('journey_action', { action: 'preview' });
-    addSupportUnits(audioBuf.duration / 60);
-    setStatus('▶ Playing journey preview…');
-    source.onended = () => {
-      stopPlaybackMilestones();
-      ctx.close();
-      if (_journeyPreviewCtx === ctx) _journeyPreviewCtx = null;
-      setStatus('READY');
-      maybeShowSupportPrompt('listening');
-    };
-  } catch (e) {
-    if (generation !== playbackGeneration) return;
-    console.error('[journey preview]', e);
-    const fallbackReason = failureStage === 'decode' ? 'decode' : 'network';
-    registerPlaybackFailed('rendered', e.analyticsReason || analyticsPlaybackFailureReason(e, fallbackReason));
-    setStatus('Preview failed: ' + e.message);
-  }
+  registerPlaybackRequested('stream');
+  return playBrowserJourney(payload);
 }
 
 async function doJourneyRender() {
   if (browserRender) return;
   const payload = _journeyPayload(false);
-  if (!payload.steps.length) { setStatus('Add at least one preset to render'); return; }
+  if (!payload.steps.length) return setStatus('Add a preset to export.');
   trackFeatureUsed('journey');
-  if (_journeyPreviewCtx) { try { _journeyPreviewCtx.close(); } catch(_){} _journeyPreviewCtx = null; }
   stopAudio();
   const totalS = _journeyTotalSeconds();
-  setStatus(`Rendering journey (${_journeyFmtDuration(totalS)})…`);
+  const controller = browserRender = new AbortController();
+  setStatus('Rendering journey in browser… Stop to cancel');
   setProgress(0);
-  const estChunks = Math.max(1, Math.ceil(totalS / 4));
-  let elapsed = 0;
-  const ticker = setInterval(() => {
-    elapsed++;
-    setProgress(Math.min((elapsed / estChunks) * 85, 85));
-  }, 1000);
   try {
-    const local = payload.format === 'wav' && $('playback-engine').value === 'browser';
-    const browserSteps = !local && payload.format === 'wav' ? await _browserJourneySteps() : null;
-    if (local || browserSteps) {
-      const controller = browserRender = new AbortController();
-      try {
-        let blob;
-        if (local) {
-          clearInterval(ticker);
-          blob = await browserJourney(payload, controller, null, null, {progress: setProgress});
-        } else {
-          const {renderBrowserJourneyWav} = await import('/browser-audio/playback.mjs');
-          blob = new Blob([await renderBrowserJourneyWav(browserSteps)], {type: 'audio/wav'});
-        }
-        controller.signal.throwIfAborted();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'MANTICE_Browser_Journey.wav';
-        a.click();
-        URL.revokeObjectURL(url);
-        clearInterval(ticker);
-        trackUsage('journey_action', { action: 'render', engine: 'browser' });
-        addSupportUnits(totalS / 60);
-        setProgress(100);
-        setStatus('Browser journey rendered! ✓');
-        setTimeout(() => setProgress(0), 3000);
-        return;
-      } catch (browserError) {
-        if (controller.signal.aborted) {
-          clearInterval(ticker);
-          setProgress(0);
-          setStatus('Journey export cancelled');
-          return;
-        }
-        console.warn('[browser journey export] falling back to Python:', browserError);
-        setStatus('Browser journey unavailable — using Python…');
-      } finally {
-        browserRender = null;
-      }
-    }
-    const res = await fetch(apiUrl('/api/render-journey'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    clearInterval(ticker);
-    setProgress(95);
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: res.statusText }));
-      throw new Error(err.error || res.statusText);
-    }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    const cd = res.headers.get('Content-Disposition') || '';
-    const fn = (cd.match(/filename="([^"]+)"/) || [])[1] || `MANTICE_Journey.${payload.format}`;
-    a.download = fn;
-    a.click();
-    URL.revokeObjectURL(url);
-    trackUsage('journey_action', { action: 'render' });
+    const blob = await browserJourney(payload, controller, null, null, {progress:setProgress});
+    controller.signal.throwIfAborted();
+    downloadAudio(blob, 'MANTICE_Browser_Journey.' + payload.format);
+    trackUsage('journey_action', {action:'render', engine:'browser'});
     addSupportUnits(totalS / 60);
-    maybeShowSupportPrompt('render');
-    setProgress(100);
-    setStatus('Journey rendered! ✓');
-    setTimeout(() => setProgress(0), 3000);
-  } catch (e) {
-    clearInterval(ticker);
+    setStatus('Browser journey rendered! ✓');
+  } catch (error) {
+    setStatus(controller.signal.aborted ? 'Journey export cancelled' : 'Journey export failed: ' + error.message);
+  } finally {
+    browserRender = null;
     setProgress(0);
-    console.error('[journey render]', e);
-    setStatus('Render failed: ' + e.message);
   }
-}
-
-async function doJourneyStream() {
-  const steps = _journeyPayload(false).steps;
-  if (!steps.length) { setStatus('Add at least one preset to stream'); return; }
-  trackFeatureUsed('journey');
-
-  // Stop any existing journey preview AudioContext
-  if (_journeyPreviewCtx) { try { _journeyPreviewCtx.close(); } catch(_){} _journeyPreviewCtx = null; }
-  stopAudio();
-  audioStartTracked = false;
-  markAudioStartRequested();
-  registerPlaybackRequested('stream');
-
-  if ($('playback-engine').value === 'browser') return playBrowserJourney(_journeyPayload(false));
-
-  // Re-use the exact same WS streaming infrastructure as doPreview(),
-  // but connect to /ws/journey and send journey steps instead of preset params.
-  const serverSR = STREAM_SR;
-  try {
-    streamingCtx = createStreamingAudioContext();
-    if (streamingCtx.state === 'suspended') await streamingCtx.resume();
-  } catch (error) {
-    registerPlaybackFailed('stream', analyticsPlaybackFailureReason(error, 'unsupported'));
-    stopAudio();
-    setStatus('Journey streaming is unavailable in this browser');
-    return;
-  }
-
-  startCtxKeepAlive();
-  startMeterPolling();
-  nextPlayTime  = 0;
-  chunksBuffered = 0;
-
-  const streamAnalyser = startSpectrum(streamingCtx);
-  startupGain = streamingCtx.createGain();
-  startupGain.gain.value = 0;
-  streamAnalyser.connect(startupGain);
-  startupGain.connect(monitorInputFor(streamingCtx));
-  drawSpectrum();
-  startAurora();
-
-  setStatus('Connecting journey…');
-  try {
-    ws = new WebSocket(wsUrl('/ws/journey'));
-  } catch (error) {
-    registerPlaybackFailed('stream', analyticsPlaybackFailureReason(error, 'network'));
-    stopAudio();
-    setStatus('Journey stream error — tap Stream to retry');
-    return;
-  }
-  ws.binaryType = 'arraybuffer';
-
-  ws.onopen = () => {
-    ws.send(JSON.stringify({
-      action: 'start',
-      steps,
-      loop: currentJourney.loop,
-      seed: currentSeed,
-    }));
-    isStreaming = true;
-    setStatus('Buffering journey…');
-    setLiveIndicator(true);
-  };
-
-  ws.onmessage = (event) => {
-    if (typeof event.data === 'string') {
-      const msg = JSON.parse(event.data);
-      if (msg.step_index !== undefined) {
-        _currentMorphingStep = msg.step_index;
-        _updateMorphingStepHighlight();  // efficient update without full re-render
-        return;
-      }
-      if (msg.status === 'done')    { finishSupportPlaybackMeter(); stopPlaybackMilestones(); setStatus('Journey complete'); _currentMorphingStep = -1; _updateMorphingStepHighlight(); maybeShowSupportPrompt('listening'); return; }
-      if (msg.status === 'stopped') { setStatus('Stopped'); _currentMorphingStep = -1; _updateMorphingStepHighlight(); return; }
-      if (msg.error) {
-        registerPlaybackFailed('stream', 'unknown');
-        setStatus('Stream error: ' + msg.error);
-        _currentMorphingStep = -1;
-        _updateMorphingStepHighlight();
-        return;
-      }
-      return;
-    }
-    if (!streamingCtx || streamingCtx.state === 'closed') return;
-    if (streamingCtx.state === 'suspended') streamingCtx.resume().catch(() => {});
-
-    const pcm16      = new Int16Array(event.data);
-    const numSamples = pcm16.length / 2;
-    const left       = new Float32Array(numSamples);
-    const right      = new Float32Array(numSamples);
-    for (let i = 0; i < numSamples; i++) {
-      left[i]  = pcm16[i * 2]     / 32768;
-      right[i] = pcm16[i * 2 + 1] / 32768;
-    }
-    chunksBuffered++;
-
-    const buffer = streamingCtx.createBuffer(2, numSamples, serverSR);
-    buffer.getChannelData(0).set(left);
-    buffer.getChannelData(1).set(right);
-
-    if (chunksBuffered === PRE_BUFFER_CHUNKS) {
-      nextPlayTime = streamingCtx.currentTime + 0.05;
-      setStatus('▶ Streaming journey…');
-      setLiveIndicator(false);
-      registerAudioPlaybackStarted('journey', 'journey_stream');
-      trackUsage('journey_action', { action: 'stream' });
-      stopCtxKeepAlive();
-      if (startupGain) {
-        startupGain.gain.setValueAtTime(0, nextPlayTime);
-        startupGain.gain.linearRampToValueAtTime(1.0, nextPlayTime + 0.08);
-      }
-    }
-    if (chunksBuffered >= PRE_BUFFER_CHUNKS) {
-      const source = streamingCtx.createBufferSource();
-      source.buffer = buffer;
-      source.connect(spectrumAnalyser || monitorInputFor(streamingCtx));
-      const now = streamingCtx.currentTime;
-      if (nextPlayTime < now)
-        nextPlayTime = now + PRE_BUFFER_CHUNKS * (CHUNK_SIZE / STREAM_SR) + 0.05;
-      source.start(nextPlayTime);
-      nextPlayTime += buffer.duration;
-      source.onended = () => { try { source.disconnect(); } catch(e) {} };
-    }
-  };
-
-  ws.onerror = () => {
-    registerPlaybackFailed('stream', 'network');
-    stopAudio();
-    setStatus('Journey stream error — tap Stream to retry');
-  };
-  ws.onclose = () => { if (isStreaming) { isStreaming = false; setLiveIndicator(false); } };
 }
 
 // ── Backend connection check (handles hosted backend cold starts) ────────────

@@ -266,7 +266,7 @@ function createLayer(cfg, initial, rate, enableTone = true) {
     ? createElevation(cfg, rate)
     : null;
 
-  function render(frame, time, mix) {
+  function render(frame, time, mix, peaks, index) {
     if (rampRemaining > 0) {
       mixGain += (targetGain - mixGain) / rampRemaining;
       basePan += (targetPan - basePan) / rampRemaining;
@@ -316,8 +316,11 @@ function createLayer(cfg, initial, rate, enableTone = true) {
     }
     left = chorusL(left, time);
     right = chorusR(right, time);
-    mix[0] += (flanger ? flanger[0](left, frame, time) : left) * mixGain;
-    mix[1] += (flanger ? flanger[1](right, frame, time) : right) * mixGain;
+    const l = (flanger ? flanger[0](left, frame, time) : left) * mixGain;
+    const r = (flanger ? flanger[1](right, frame, time) : right) * mixGain;
+    if (peaks) peaks[index] = Math.max(peaks[index], Math.abs(l), Math.abs(r));
+    mix[0] += l;
+    mix[1] += r;
   }
 
   return {
@@ -536,7 +539,7 @@ function createPilotEngine(preset, initial, rate, enableTone = true) {
       controls.forEach((control, i) => layers[i].setMix(control, immediate));
     },
 
-    render(left, right) {
+    render(left, right, peaks) {
       for (let i = 0; i < left.length; i++, frame++) {
         if (curves.length && frame % 128 === 0) {
           const progress = Math.min(1, frame / (rate * preset.duration));
@@ -547,7 +550,7 @@ function createPilotEngine(preset, initial, rate, enableTone = true) {
           }
         }
         mix.fill(0);
-        for (const layer of layers) layer.render(frame, frame / rate, mix);
+        for (let k = 0; k < layers.length; k++) layers[k].render(frame, frame / rate, mix, peaks, k);
         if (drive) {
           mix[0] = Math.tanh(mix[0] * drive) / norm;
           mix[1] = Math.tanh(mix[1] * drive) / norm;
@@ -771,8 +774,9 @@ export function encodePilotWav([left, right], initial) {
   return data;
 }
 
-export function wavHeader(frames, rate) {
-  if (!Number.isSafeInteger(frames) || frames < 1 || frames * 4 + 36 > 0xffffffff) {
+export function wavHeader(frames, rate, bits = 16) {
+  const stride = bits / 4;
+  if (!Number.isSafeInteger(frames) || frames < 1 || frames * stride + 36 > 0xffffffff) {
     throw new RangeError("Invalid RIFF duration");
   }
   const data = new ArrayBuffer(44);
@@ -781,16 +785,16 @@ export function wavHeader(frames, rate) {
     for (let i = 0; i < value.length; i++) wav.setUint8(offset + i, value.charCodeAt(i));
   }
   tag(0, "RIFF");
-  wav.setUint32(4, 36 + frames * 4, true);
+  wav.setUint32(4, 36 + frames * stride, true);
   tag(8, "WAVEfmt ");
   wav.setUint32(16, 16, true);
   wav.setUint16(20, 1, true);
   wav.setUint16(22, 2, true);
   wav.setUint32(24, rate, true);
-  wav.setUint32(28, rate * 4, true);
-  wav.setUint16(32, 4, true);
-  wav.setUint16(34, 16, true);
+  wav.setUint32(28, rate * stride, true);
+  wav.setUint16(32, stride, true);
+  wav.setUint16(34, bits, true);
   tag(36, "data");
-  wav.setUint32(40, frames * 4, true);
+  wav.setUint32(40, frames * stride, true);
   return data;
 }

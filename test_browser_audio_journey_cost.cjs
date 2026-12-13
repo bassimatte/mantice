@@ -21,7 +21,13 @@ function sample(pid) {
 
 async function run(browser, engine) {
   const server = spawn(process.env.PYTHON || 'python3', [
-    '-m','uvicorn','engine.web_server:app','--host','127.0.0.1','--port','0','--no-access-log',
+    '-c', [
+      'import uvicorn',
+      'from engine.web_server import app, ws_journey',
+      // Only this isolated reference process exposes the old audio socket.
+      engine === 'python' ? "app.add_api_websocket_route('/ws/journey', ws_journey)" : '',
+      "uvicorn.run(app,host='127.0.0.1',port=0,access_log=False)",
+    ].join('\n'),
   ], {env:{...process.env, GITHUB_BRANCH:'dev', PYTHONDONTWRITEBYTECODE:'1'},
     stdio:['ignore','ignore','pipe']});
   let page, timer;
@@ -44,7 +50,18 @@ async function run(browser, engine) {
     await page.waitForFunction(() => browserPreset && currentParams);
     await page.waitForLoadState('networkidle');
     await page.evaluate(({engine, seconds}) => {
-      $('playback-engine').value = engine;
+      if (engine === 'python') {
+        window.reference = () => {
+          const socket = new WebSocket('ws://' + location.host + '/ws/journey');
+          socket.onopen = () => socket.send(JSON.stringify({..._journeyPayload(false),action:'start'}));
+          socket.onmessage = ({data}) => {
+            if (typeof data === 'string' && JSON.parse(data).status === 'done') {
+              setStatus('Journey complete');
+              socket.close();
+            }
+          };
+        };
+      }
       currentSeed = 41004;
       $('seed-value').value = currentSeed;
       setToggle('seed-lock', true);
@@ -99,7 +116,7 @@ async function run(browser, engine) {
     let peak = before.rssMiB;
     timer = setInterval(() => { peak = Math.max(peak, sample(server.pid).rssMiB); }, 200);
     const started = Date.now();
-    await page.evaluate(() => { window.requested = performance.now(); void doPreview(); });
+    await page.evaluate(() => { window.requested = performance.now(); if (window.reference) window.reference(); else void doPreview(); });
     let next = 10;
     while (true) {
       await page.waitForTimeout(500);

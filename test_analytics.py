@@ -108,7 +108,7 @@ class AnalyticsTests(unittest.TestCase):
         self.assertIn("if (milliseconds < 3000) return 'medium';", self.static_html)
 
     def test_playback_funnel_covers_each_transport_and_deduplicates_failures(self):
-        for playback in ("stream", "segmented", "rendered"):
+        for playback in ("stream", "rendered"):
             self.assertIn(f"registerPlaybackRequested('{playback}')", self.static_html)
             self.assertRegex(
                 self.static_html,
@@ -116,8 +116,8 @@ class AnalyticsTests(unittest.TestCase):
             )
         self.assertIn("activePlaybackAttempt = { playback, failed: false };", self.static_html)
         self.assertIn("activePlaybackAttempt.failed", self.static_html)
-        self.assertIn("_fallbackToSegmented('timeout')", self.static_html)
-        self.assertIn("_fallbackToSegmented('network')", self.static_html)
+        self.assertNotIn("_fallbackToSegmented", self.static_html)
+        self.assertIn("registerPlaybackFailed('stream', 'unsupported')", self.static_html)
 
     def test_listening_milestones_and_features_are_session_bounded(self):
         self.assertIn("const playbackMilestonesSeen = new Set();", self.static_html)

@@ -16,7 +16,6 @@ async function verify() {
     page.on('websocket', ws => errors.push(ws.url()));
     async function play(label) {
       const result = await page.evaluate(async () => {
-        $('playback-engine').value = 'browser';
         $('seed-value').value = 41004;
         setToggle('seed-lock', true);
         currentJourney.loop = 'pingpong';

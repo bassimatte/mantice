@@ -1,3 +1,4 @@
+import { assetUrl } from "./asset-url.mjs";
 import { cachedSample } from "./sample-cache.mjs";
 import { createMt19937 } from "./seeded-random.mjs";
 
@@ -65,7 +66,7 @@ export async function decodeGrainSamples(snapshot, baseUrl) {
   const center = (taps.length - 1) / 2;
 
   return Promise.all(layers.map(async layer => {
-    const url = new URL("../../samples/" + layer.source, baseUrl);
+    const url = assetUrl("/samples/" + layer.source, baseUrl);
     return cachedSample("grain:" + url.href, async () => {
       const response = await fetch(url);
       if (!response.ok) throw new Error(`Could not load ${url.pathname} (HTTP ${response.status})`);

@@ -1,3 +1,4 @@
+import { assetUrl } from "./asset-url.mjs";
 import { prepareCatalog } from "./catalog.mjs";
 import { prepareLiveImpulse, matchImpulseRate } from "./playback.mjs";
 import { timeline } from "./journey.mjs";
@@ -42,7 +43,7 @@ export function stepAutomation(params) {
 }
 
 async function impulseFor(reverb, sampleRate, signal) {
-  const response = await fetch("/api/browser-audio/impulse/" + reverb.space, {signal});
+  const response = await fetch(assetUrl("/api/browser-audio/impulse/" + reverb.space), {signal});
   if (!response.ok) throw Error("Missing journey impulse");
   const buffer = await prepareLiveImpulse(await response.arrayBuffer(), reverb.decay_trim);
   const ir = await matchImpulseRate({sampleRate}, buffer);
@@ -100,7 +101,7 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
       if (context) worker.postMessage({index, asset});
       else assets[index] = asset;
     });
-    if (!context && !stopped) worker.postMessage({plan:{assets, spans, frames, rate}, export:true});
+    if (!context && !stopped) worker.postMessage({plan:{assets, spans, frames, rate, format:payload.format, hires:payload.hires}, export:true});
   }
   let abort, timer;
   try {

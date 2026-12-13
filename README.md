@@ -37,21 +37,16 @@ python main.py --preset "presets/essentials/Warm Pad.yaml" --duration 120
 
 ## 🏗 Architecture
 
-```
-┌─────────────────────────────────────────────────────────┐
-│  GitHub Pages (docs/index.html)                         │
-│  Static frontend — no server needed                     │
-└──────────────────────┬──────────────────────────────────┘
-                       │ WebSocket + REST API
-                       ▼
-┌─────────────────────────────────────────────────────────┐
-│  Railway (Python backend)                               │
-│  FastAPI + NumPy/SciPy synthesis engine                 │
-│  Streams PCM audio chunks to browser                    │
-└─────────────────────────────────────────────────────────┘
-```
+The web app runs a single audio engine in the browser. AudioWorklet handles live voices and Web Workers render journeys and downloads. Use HTTPS or localhost. Railway serves presets, coefficients, samples, impulse responses and community services. The web API has no audio rendering or streaming endpoints.
 
-**Local mode:** Both frontend and backend run on your machine (`python main.py --gui`).
+| Web download | Standard | Hi-Res |
+|---|---|---|
+| WAV and FLAC | 22,050 Hz, 16-bit | 48,000 Hz, 24-bit |
+| MP3 and OGG Vorbis | 22,050 Hz, lossy | 48,000 Hz, lossy |
+
+Journey exports always use 48,000 Hz. Stop cancels an active export. Unsupported settings such as custom phaser, distortion, shimmer and some automation can prevent browser playback or export. Use the Python CLI separately for those controls.
+
+The frontend and modules in `docs/` mirror `engine/static/` for GitHub Pages. After editing a module, copy the changed .mjs file into `docs/browser-audio/` and run `python -m unittest test_live_control_latency`. Both hosting modes use the same lazy-loaded files in [codecs](docs/browser-audio/codecs/NOTICES.txt). They come from the npm distributions of wasm-media-encoders 0.7.0 (UMD and WASM) and libflacjs 5.6.0 (minified WASM build).
 
 ### Signal Chain
 

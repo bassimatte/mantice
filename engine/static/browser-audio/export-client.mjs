@@ -1,11 +1,18 @@
+import { prepareLiveImpulse, matchImpulseRate } from "./playback.mjs";
+import { assetUrl } from "./asset-url.mjs";
 import { prepareCatalog } from "./catalog.mjs";
 import { prepareImpulse } from "./glacial-pressure.mjs";
 import { filters } from "./export-filters.mjs";
 
-async function loadImpulse(reverb, signal) {
+async function loadImpulse(reverb, signal, rate) {
   if (!reverb?.enabled) return null;
-  const response = await fetch("/api/browser-audio/impulse/" + reverb.space, {signal});
+  const response = await fetch(assetUrl("/api/browser-audio/impulse/" + reverb.space), {signal});
   if (!response.ok) throw new Error("Missing export impulse");
+  if (rate === 48000) {
+    const source = await prepareLiveImpulse(await response.arrayBuffer(), reverb.decay_trim);
+    const ir = await matchImpulseRate({sampleRate:rate}, source);
+    return [ir.getChannelData(0), ir.getChannelData(1)];
+  }
   const decoder = new OfflineAudioContext(2, 1, 44100);
   const decoded = await decoder.decodeAudioData(await response.arrayBuffer());
   const context = new OfflineAudioContext(2, 1, 22050);
@@ -13,12 +20,16 @@ async function loadImpulse(reverb, signal) {
   return [buffer.getChannelData(0), buffer.getChannelData(1)];
 }
 
-export async function renderStandard({ config, mix }, seed, balanced, signal, progress) {
+export async function renderStandard({ config, mix }, seed, balanced, signal, progress, format = "wav", rate = 22050) {
   signal.throwIfAborted();
   const [{ snapshot, state }, impulse] = await Promise.all([
-    prepareCatalog(config, seed, 22050),
-    loadImpulse(config.preset.reverb, signal),
+    prepareCatalog(config, seed, rate),
+    loadImpulse(config.preset.reverb, signal, rate),
   ]);
+  return runExport({snapshot, state, impulse, mix, balanced, format, rate}, signal, progress);
+}
+
+export async function runExport(request, signal, progress) {
   signal.throwIfAborted();
   const worker = new Worker(new URL("./export-worker.mjs", import.meta.url), {type: "module"});
   let abort;
@@ -33,7 +44,7 @@ export async function renderStandard({ config, mix }, seed, balanced, signal, pr
         else if (data.wav) resolve(data.wav);
         else progress(data.percent);
       };
-      worker.postMessage({ snapshot, state, impulse, mix, balanced });
+      worker.postMessage(request);
     });
   } finally {
     worker.terminate();

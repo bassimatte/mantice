@@ -1,4 +1,5 @@
-import { cascade, createCatalogEngine, saturate, upsample, wavHeader } from "./simple-drone.mjs";
+import { createEncoder } from "./encoder.mjs";
+import { cascade, createCatalogEngine, saturate, upsample } from "./simple-drone.mjs";
 import { fft } from "./wavetable-pilot.mjs";
 import { filters } from "./export-filters.mjs";
 
@@ -62,10 +63,15 @@ async function* windows(next, overlap) {
 }
 
 // K-weighted 400 ms windows at 100 ms hops, with one gain for the whole file.
-export function loudnessMeter() {
-  const left = cascade(filters.kWeighting), right = cascade(filters.kWeighting);
+export function loudnessMeter(rate = RATE) {
+  // 48 kHz biquads from engine.post_processing._k_weighting_coefficients.
+  const sections = rate === RATE ? filters.kWeighting : [
+    [1.5351248595869702,-2.6916961894063807,1.19839281085285,1,-1.6906592931824103,0.7324807742158501],
+    [0.9950299263000474,-1.9900598526000948,0.9950299263000474,1,-1.9900474548339797,0.9900722503662099],
+  ];
+  const left = cascade(sections), right = cascade(sections);
   const energies = [], recent = new Float64Array(4);
-  const hop = RATE / 10;
+  const hop = rate / 10;
   let frames = 0, sum = 0, index = 0;
   return {
     add(l, r) {
@@ -95,13 +101,14 @@ function energy(samples) {
   return sum;
 }
 
-export async function exportStandard({snapshot, state, mix, impulse, balanced}, progress) {
+export async function exportStandard({snapshot, state, mix, impulse, balanced, rate = RATE, format = "wav"}, progress) {
   const { preset } = snapshot.synthesis_constructor;
-  const frames = Math.round(preset.duration * RATE);
-  const header = wavHeader(frames, RATE);
+  const frames = Math.round(preset.duration * rate);
+  const bits = rate === RATE ? 16 : 24;
+  const encoder = await createEncoder(format, frames, rate, bits);
   const amount = preset.saturation;
   preset.saturation = 0; // Apply saturation after synthesis at 4x, as in the server export.
-  const engine = createCatalogEngine(snapshot, state, RATE);
+  const engine = createCatalogEngine(snapshot, state, rate);
   engine.setMix(mix, true);
   let remaining = frames;
   function synthesize() {
@@ -158,7 +165,7 @@ export async function exportStandard({snapshot, state, mix, impulse, balanced}, 
     return pair;
   }
 
-  const meter = loudnessMeter();
+  const meter = loudnessMeter(rate);
   const mixed = [];
   let peak = 0;
   for await (const {padded, offset, length} of windows(readMix, 16)) {
@@ -175,18 +182,18 @@ export async function exportStandard({snapshot, state, mix, impulse, balanced}, 
 
   const gain = Math.min(balanced ? meter.gain() : 1, 10 ** (-1 / 20) / peak);
   if (!Number.isFinite(gain)) throw new Error("Invalid WAV gain");
-  const parts = [header];
+  const scale = 2 ** (bits - 1);
   for (let i = 0; i < mixed.length; i++) {
     const data = new Float32Array(await mixed[i].arrayBuffer());
     mixed[i] = null;
-    const pcm = new DataView(new ArrayBuffer(data.byteLength / 2));
+    const pcm = new Int32Array(data.length);
     const n = data.length / 2;
     for (let j = 0; j < n; j++) {
-      pcm.setInt16(j * 4, Math.floor(data[j] * gain * 32768), true);
-      pcm.setInt16(j * 4 + 2, Math.floor(data[n + j] * gain * 32768), true);
+      pcm[j*2] = Math.floor(data[j] * gain * scale);
+      pcm[j*2+1] = Math.floor(data[n+j] * gain * scale);
     }
-    parts.push(new Blob([pcm]));
+    encoder.write(pcm);
     progress(95 + 5 * (i + 1) / mixed.length);
   }
-  return new Blob(parts, {type: "audio/wav"});
+  return encoder.finish();
 }

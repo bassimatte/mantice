@@ -23,7 +23,6 @@ async function verify() {
       params.saturation = 0;
       params.reverb.enabled = false;
       await loadGalleryPreset({id: 'hour-fixture', params});
-      $('playback-engine').value = 'browser';
       $('duration').value = 3600;
     });
     const downloaded = page.waitForEvent("download", {timeout: 900000});

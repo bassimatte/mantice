@@ -34,9 +34,7 @@ async function verify() {
     await page.route('**/api/gallery/play', route => route.fulfill({json: {ok: true, plays: ++counts}}));
     await page.goto(root);
     await page.waitForFunction(() => currentParams && browserPreset);
-    await page.locator('#btn-settings').click();
-    await page.locator('#playback-engine').selectOption('browser');
-    await page.locator('#btn-settings').click();
+    assert.equal(await page.locator('#playback-engine').count(), 0);
     async function signal(label, audition = false) {
       await page.waitForFunction(({audition, rate}) => {
         const session = audition ? galleryAudition : browserSession;
@@ -148,18 +146,18 @@ async function verify() {
     await page.evaluate(params => auditionGalleryPreset({
       id: 'fallback', params, isCandidate: true, previewSeconds: 5,
     }), bad);
-    assert.ok(await page.evaluate(() => galleryAudition?.token));
+    assert.ok(await page.evaluate(() => !galleryAudition && $('status').textContent.includes('Audition failed')));
     await page.evaluate(() => stopGalleryAudition());
-    assert.equal(segments.length, 1);
+    assert.equal(segments.length, 0);
     await page.evaluate(async params => {
       await loadGalleryPreset({id: 'unsupported', params});
       await doPreview({seed: 234});
     }, bad);
-    await page.waitForFunction(() => $('playback-engine').value === 'python' && isStreaming);
-    assert.equal(streams.length, 1);
+    await page.waitForFunction(() => !browserSession && $('status').textContent.includes('Unsupported'));
+    assert.equal(streams.length, 0);
     await page.evaluate(() => stopAudio());
     assert.deepEqual(errors, []);
-    console.log('Unsupported preset fell back to Python');
+    console.log('Unsupported preset stopped locally');
   } finally { await browser.close(); }
 }
 verify().catch(e => { console.error(e); process.exitCode = 1; });

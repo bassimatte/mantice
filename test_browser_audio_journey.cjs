@@ -34,7 +34,6 @@ async function verify() {
     await page.goto(root);
     await page.waitForFunction(() => browserPreset && currentParams);
     await page.evaluate(async () => {
-      $('playback-engine').value = 'browser';
       $('format').value = 'wav';
       setToggle('seed-lock', true);
       currentJourney.steps = ['Simple Drone', 'Glacial Pressure'].map(name => ({
@@ -113,13 +112,10 @@ async function verify() {
       await doRender();
       void doPreview();
     });
-    await page.waitForFunction(() => $('playback-engine').value === 'python');
-    await page.waitForTimeout(300);
-    assert.equal(fallbacks.length, 1);
-    assert.equal(sockets.length, 1);
-    assert.equal(sockets[0].loop, 'pingpong');
+    await page.waitForFunction(() => $('status').textContent.includes('Journey stopped'));
+    assert.deepEqual([fallbacks, sockets], [[], []]);
     assert.deepEqual(errors, []);
-    console.log('Journey live, preview, export, Stop and fallback passed');
+    console.log('Journey live, preview, export, Stop and unsupported settings passed');
   } finally { await browser.close(); }
 }
 verify().catch(error => { console.error(error); process.exitCode = 1; });

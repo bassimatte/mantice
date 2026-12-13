@@ -19,7 +19,6 @@ async function verify() {
     });
     await page.goto(root);
     await page.waitForFunction(() => browserPreset && currentParams);
-    await page.evaluate(() => { $('playback-engine').value = 'browser'; });
     const presets = await page.evaluate(() => allPresets.filter(p => p.source === 'official'));
     async function load(name) {
       await page.evaluate(path => loadPreset(path, null, {track: false}), presets.find(p => p.name === name).path);
@@ -107,13 +106,10 @@ async function verify() {
       currentParams.layers[0].phaser_wet = 0.4;
       await doRender();
     });
-    assert.equal(fallbacks.length, 4);
-    assert.equal(fallbacks[0].params.duration, 8);
-    assert.equal(fallbacks[0].seed, 99999);
-    assert.equal(fallbacks[1].format, 'flac');
-    assert.equal(fallbacks[2].hires, true);
+    assert.deepEqual(fallbacks, []);
+    assert.match(await page.textContent('#status'), /Export failed/);
     assert.deepEqual(errors, []);
-    console.log('Cancellation and fallback passed');
+    console.log('Cancellation and unsupported settings stayed local');
   } finally { await browser.close(); }
 }
 verify().catch(e => { console.error(e); process.exitCode = 1; });

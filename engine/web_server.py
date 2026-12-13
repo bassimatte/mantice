@@ -853,6 +853,7 @@ def _browser_audio_preset_id(path: str, params: dict) -> str | None:
     return None
 
 
+app.mount("/browser-audio/codecs", StaticFiles(directory=_ROOT / "docs" / "browser-audio" / "codecs"), name="audio-codecs")
 app.mount("/browser-audio", StaticFiles(directory=_STATIC_DIR / "browser-audio"), name="browser-audio")
 
 
@@ -905,7 +906,7 @@ async def list_presets():
 async def get_version():
     """Return the running git commit SHA and GitHub repo URL."""
     import subprocess
-    sha = os.environ.get("GIT_SHA", "")
+    sha = os.environ.get("RAILWAY_GIT_COMMIT_SHA") or os.environ.get("GIT_SHA", "")
     if not sha:
         try:
             sha = subprocess.check_output(
@@ -1449,7 +1450,7 @@ async def load_preset_yaml_endpoint(request: Request):
         return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
 
 
-@app.post("/api/render")
+# Offline reference for migration tests. No audio render or stream routes are registered.
 async def render_endpoint(request: Request):
     """Render audio, save to exports/ folder, and return as download."""
     body = await request.json()
@@ -1746,7 +1747,6 @@ async def render_endpoint(request: Request):
         return JSONResponse({"ok": False, "error": str(e), "traceback": error_detail}, status_code=500)
 
 
-@app.post("/api/preview-audio")
 async def preview_audio(request: Request):
     """Render a short preview and return as WAV for WebAudio playback."""
     body = await request.json()
@@ -2524,7 +2524,6 @@ _segment_engines: dict[str, "StreamingDroneEngine"] = {}  # token → engine
 _SEGMENT_ENGINE_MAX = 20  # max concurrent mobile sessions
 
 
-@app.post("/api/preview-segment")
 async def preview_segment(request: Request):
     """Render a compressed audio segment for mobile buffered playback (MANT-16).
 
@@ -2597,7 +2596,6 @@ async def preview_segment(request: Request):
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
 
 
-@app.delete("/api/preview-segment/{token}")
 async def delete_segment_engine(token: str):
     """Release the segment engine for a session (called by client on stop)."""
     _segment_engines.pop(token, None)
@@ -2606,7 +2604,6 @@ async def delete_segment_engine(token: str):
 
 # ── Preset Journey (render multi-preset sequence with crossfades) ─────────────
 
-@app.post("/api/render-journey")
 async def render_journey_endpoint(request: Request):
     """Render a preset journey and return as a downloadable audio file.
 
@@ -2751,7 +2748,6 @@ async def render_journey_endpoint(request: Request):
         return JSONResponse({"ok": False, "error": str(e), "traceback": error_detail}, status_code=500)
 
 
-@app.websocket("/ws/preview")
 async def ws_preview(websocket: WebSocket):
     """
     Stream audio chunks in real-time via WebSocket.
@@ -2887,7 +2883,6 @@ async def _stream_audio(websocket: WebSocket, engine: StreamingDroneEngine, stre
         pass  # Connection closed or stream stopped
 
 
-@app.websocket("/ws/journey")
 async def ws_journey(websocket: WebSocket):
     """
     Stream a Preset Journey in real-time via WebSocket.

@@ -15,9 +15,7 @@ async function verify() {
     });
     await page.route(url => url.origin !== root, route => route.abort());
     await page.goto(root);
-    await page.locator('#btn-settings').click();
-    await page.locator('#playback-engine').selectOption('browser');
-    await page.locator('#btn-settings').click();
+    assert.equal(await page.locator('#playback-engine').count(), 0);
     const load = async name => {
       await page.waitForFunction(name => allPresets.some(p => p.name === name), name);
       await page.evaluate(async name => {

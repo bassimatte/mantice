@@ -1,3 +1,4 @@
+import { assetUrl } from "./asset-url.mjs";
 import { prepareCatalog } from "./catalog.mjs";
 import { initializePilotVoices, initializeWavetablePhases } from "./pilot-seed.mjs";
 import { decodeGrainSamples } from "./granular-pilot.mjs";
@@ -81,7 +82,7 @@ export function connectVoice(context, node, output, impulse, reverb, wetRmsGain,
 }
 
 async function fetchAsset(url, format) {
-  const response = await fetch(url);
+  const response = await fetch(assetUrl(url));
   if (!response.ok) throw new Error(`Browser Audio asset returned HTTP ${response.status}`);
   return response[format]();
 }
@@ -148,6 +149,7 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
     seed = slot.voice.seed;
     const now = context.currentTime;
     if (previous) {
+      const fade = callbacks.crossfade?.() || 0.05;
       const gain = previous.output.gain;
       if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now);
       else {
@@ -155,10 +157,10 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
         gain.cancelScheduledValues(now);
         gain.setValueAtTime(level, now);
       }
-      previous.output.gain.linearRampToValueAtTime(0, now + 0.05);
-      previous.timer = setTimeout(() => dispose(previous), 100);
+      previous.output.gain.linearRampToValueAtTime(0, now + fade);
+      previous.timer = setTimeout(() => dispose(previous), fade * 1000 + 50);
       slot.output.gain.setValueAtTime(0, now);
-      slot.output.gain.linearRampToValueAtTime(1, now + 0.05);
+      slot.output.gain.linearRampToValueAtTime(1, now + fade);
     }
     callbacks.started();
   }
@@ -167,6 +169,7 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
       slot.voice = await startBrowserVoice(context, presetId, slot.output, {
         active: () => active(slot),
         layerMix: () => slot.mix,
+        meters: peaks => { if (active(slot) && current === slot) callbacks.meters?.(peaks); },
         started: () => ready(slot),
         failed: () => failed(slot),
       }, seed, config, cache);
@@ -272,6 +275,7 @@ async function startBrowserVoice(context, presetId, destination, callbacks, requ
   }
   node.port.onmessage = ({ data }) => {
     if (data.type === "started") callbacks.started();
+    if (data.type === "meters") callbacks.meters(data.peaks);
   };
   node.addEventListener("processorerror", callbacks.failed, { once: true });
   try {

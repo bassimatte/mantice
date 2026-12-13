@@ -1,4 +1,5 @@
-import { createCatalogEngine, wavHeader } from "./simple-drone.mjs";
+import { createEncoder } from "./encoder.mjs";
+import { createCatalogEngine } from "./simple-drone.mjs";
 import { convolver } from "./standard-export.mjs";
 
 export const BLOCK = 16384;
@@ -142,7 +143,9 @@ export function* blocks({assets, spans, frames, rate}) {
 }
 
 export async function journeyWav(plan, progress) {
-  const parts = [wavHeader(plan.frames, plan.rate)];
+  const bits = plan.hires ? 24 : 16;
+  const encoder = await createEncoder(plan.format || "wav", plan.frames, plan.rate, bits);
+  const parts = [];
   let peak = 0, rendered = 0;
   for (const [left, right] of blocks(plan)) {
     const data = new Float32Array(2 * left.length);
@@ -155,13 +158,14 @@ export async function journeyWav(plan, progress) {
     rendered += left.length;
     progress(90 * rendered / plan.frames);
   }
-  const scale = peak ? 32767 * 0.95 / peak : 0;
-  for (let i = 1; i < parts.length; i++) {
+  const scale = peak ? (2 ** (bits - 1) - 1) * 0.95 / peak : 0;
+  for (let i = 0; i < parts.length; i++) {
     const data = new Float32Array(await parts[i].arrayBuffer());
-    const pcm = new Int16Array(data.length);
+    const pcm = new Int32Array(data.length);
     for (let j = 0; j < data.length; j++) pcm[j] = Math.round(data[j] * scale);
-    parts[i] = new Blob([pcm]);
+    parts[i] = null;
+    encoder.write(pcm);
     progress(90 + 10 * i / parts.length);
   }
-  return new Blob(parts, {type: "audio/wav"});
+  return encoder.finish();
 }

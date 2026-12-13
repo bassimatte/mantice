@@ -14,6 +14,8 @@ class DronePilotProcessor extends AudioWorkletProcessor {
     }[snapshot.synthesis_constructor.preset.meta.name];
     this.engine = createEngine(snapshot, initial, sampleRate);
     this.engine.setMix(layerMix, true);
+    this.peaks = new Float32Array(initial.layers.length);
+    this.meterFrames = 0;
     this.intentionalSilence = layerMix?.every(control => control.muted);
     this.active = true;
     this.target = volume;
@@ -37,7 +39,13 @@ class DronePilotProcessor extends AudioWorkletProcessor {
   process(_inputs, outputs) {
     if (!this.active) return false;
     const [left, right] = outputs[0];
-    this.engine.render(left, right);
+    this.engine.render(left, right, this.peaks);
+    this.meterFrames += left.length;
+    if (this.meterFrames >= sampleRate / 10) {
+      this.port.postMessage({type:"meters", peaks:this.peaks});
+      this.peaks.fill(0);
+      this.meterFrames = 0;
+    }
     if (this.pendingControl !== null) {
       this.port.postMessage({ type: "volume", id: this.pendingControl });
       this.pendingControl = null;

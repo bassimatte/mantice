@@ -46,6 +46,21 @@ async function verify() {
         if (process.argv[2]) await download.saveAs(join(process.argv[2], name + '-' + pass + '.wav'));
       }
       console.log(name, 'matched both times');
+      if (name === 'Simple Drone') {
+        const [file] = await Promise.all([
+          page.waitForEvent('download', {timeout:60000}),
+          page.evaluate(() => { $('format').value = 'flac'; return doRender(); }),
+        ]);
+        const pcm = require('node:child_process').execFileSync('ffmpeg', [
+          '-v','error','-i',await file.path(),'-f','s16le','-',
+        ], {maxBuffer:3000000});
+        const header = await page.evaluate(async () => {
+          $('format').value = 'wav';
+          const {wavHeader} = await import('./browser-audio/simple-drone.mjs');
+          return [...new Uint8Array(wavHeader(22050 * 30, 22050))];
+        });
+        assert.equal(createHash('sha256').update(Buffer.from(header)).update(pcm).digest('hex'), hash);
+      }
     }
     const journey = await page.evaluate(async () => {
       const { renderBrowserJourneyWav } = await import('/browser-audio/playback.mjs');
@@ -64,9 +79,10 @@ async function verify() {
     await page.locator('#duration').fill('30');
     assert.ok(await page.evaluate(() => !!eligibleBrowserStandardExport()));
     await page.evaluate(() => doRender());
-    assert.equal(renders, 1);
+    assert.equal(renders, 0);
+    assert.match(await page.textContent('#status'), /Export failed/);
     assert.deepEqual(errors, []);
-    console.log('Journey and fallback routing passed');
+    console.log('Journey and missing asset handling passed');
   } finally {
     await browser.close();
   }

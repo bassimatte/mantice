@@ -32,11 +32,10 @@ class MonitorVolumeTests(unittest.TestCase):
     def test_every_mantice_browser_playback_path_uses_monitor_output(self):
         expected_connections = (
             "analyser.connect(monitorInputFor(playbackCtx))",
-            "startupGain.connect(monitorInputFor(streamingCtx))",
-            "segmentAnalyser.connect(monitorInputFor(_segCtx))",
-            "source.connect(monitorInputFor(context))",
-            "source.connect(monitorInputFor(ctx))",
+            "analyser.connect(monitorInputFor(context))",
+            "output.connect(monitorInputFor(context))",
         )
+        self.assertEqual(self.local_html.count("analyser.connect(monitorInputFor(context))"), 2)
         for connection in expected_connections:
             self.assertIn(connection, self.local_html)
         self.assertIn("limiter.connect(meter)", self.local_html)
