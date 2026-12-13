@@ -1,3 +1,4 @@
+import { curveAt } from "./effects.mjs";
 import { assetUrl } from "./asset-url.mjs";
 import { cachedSample } from "./sample-cache.mjs";
 import { createMt19937 } from "./seeded-random.mjs";
@@ -131,7 +132,7 @@ export function createGranularOscillator(cfg, initial, rate) {
   }
 
   function spawn(position) {
-    if (initial.catalog && cfg.position_mode === "random") {
+    if (initial.catalog && !initial.curves?.granular_position && cfg.position_mode === "random") {
       walk = Math.max(0.05, Math.min(0.95, walk + random.normal() * cfg.position_chaos * 0.04));
       position = walk;
     }
@@ -157,10 +158,11 @@ export function createGranularOscillator(cfg, initial, rate) {
   schedule();
   return (pair) => {
     if (frame % EXPORT_BLOCK === 0) {
-      const position = grainPosition(cfg, frame / (duration * rate));
+      const table = initial.curves?.granular_position;
       const end = live ? frame + EXPORT_BLOCK : Math.min(frame + EXPORT_BLOCK, duration * rate);
       while (next < end) {
-        spawn(position);
+        spawn(table ? curveAt(table, next, duration * rate)
+          : grainPosition(cfg, frame / (duration * rate)));
         schedule();
       }
     }

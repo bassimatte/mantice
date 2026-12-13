@@ -84,3 +84,32 @@ for (const rate of [22050, 44100, 48000]) {
     }
   });
 }
+
+import { automation } from "./engine/static/browser-audio/catalog.mjs";
+import { curveAt } from "./engine/static/browser-audio/effects.mjs";
+
+test("walks are seeded, bounded and held beyond the preset duration", () => {
+  const walk = seed => automation({shimmer_wet:{
+    enabled:true, mode:"random_walk", center:0, depth:0.6, speed:"fast",
+  }}, seed, {shimmer_wet:[0,1]}).shimmer_wet;
+  const table = walk(42);
+  assert.deepEqual(table, walk(42));
+  assert.notDeepEqual(table, walk(41));
+  assert.ok(table.every(x => x >= 0 && x <= 1));
+  assert.ok(table.some(x => x > 0.1));
+  assert.equal(curveAt(table, 8000, 1000), table.at(-1));
+});
+
+test("partial breakpoints, legacy curves and filter rate aliases", () => {
+  const curves = automation({
+    volume_db:{enabled:true, breakpoints:[{t:0.2,value:-40}, {t:0.5,value:0}, {t:0.7,value:-20}]},
+    lfo_rate:{enabled:true, start:1, end:5, shape:"exp"},
+    width:{enabled:false},
+  }, 0);
+  assert.equal(curveAt(curves.volume_db, 0, 100), -40);
+  assert.ok(curveAt(curves.volume_db, 50, 100) > -0.1);
+  assert.equal(curveAt(curves.volume_db, 90, 100), -20);
+  assert.equal(curveAt(curves.filter_lfo_rate, 100, 100), 5);
+  assert.ok(curveAt(curves.filter_lfo_rate, 50, 100) < 3);
+  assert.equal(curves.width, undefined);
+});

@@ -1,4 +1,4 @@
-import { distortion, phaser, flanger as createFlanger } from "./effects.mjs";
+import { curveAt, airShelf, distortion, phaser, flanger as createFlanger } from "./effects.mjs";
 import { createGranularOscillator, createGrainRandom } from "./granular-pilot.mjs";
 // Fixed-seed browser synthesis for the pilot presets. State persists across render blocks.
 import { createWavetableOscillator, prepareWavetableLayer } from "./wavetable-pilot.mjs";
@@ -24,7 +24,8 @@ export function cascade(sections, initialState, edge = 0) {
   };
 }
 
-function createChorus(cfg, rate) {
+function createChorus(cfg, rate, automated) {
+  let cycle = 0;
   const depth = cfg.chorus_depth * rate;
   const center = Math.max(Math.floor(0.015 * rate), Math.floor(depth) + 17);
   const buffer = new Float32Array(Math.ceil(center + depth) + 2);
@@ -34,7 +35,7 @@ function createChorus(cfg, rate) {
     buffer[head] = sample;
     let wet = 0;
     for (let voice = 0; voice < cfg.chorus_voices; voice++) {
-      const phase = TAU * (cfg.chorus_rate * time + voice / cfg.chorus_voices);
+      const phase = TAU * ((automated ? cycle : cfg.chorus_rate * time) + voice / cfg.chorus_voices);
       const delay = Math.max(center + depth * Math.sin(phase), 1);
       const position = head - delay + buffer.length;
       const index = Math.floor(position);
@@ -42,6 +43,7 @@ function createChorus(cfg, rate) {
       wet += buffer[index % buffer.length] * (1 - fraction)
         + buffer[(index + 1) % buffer.length] * fraction;
     }
+    if (automated) cycle = (cycle + cfg.chorus_rate / rate) % 1;
     head = (head + 1) % buffer.length;
     return sample * (1 - cfg.chorus_mix) + wet * cfg.chorus_mix / cfg.chorus_voices;
   };
@@ -170,26 +172,26 @@ function createToneFilter(control, rate, initial) {
       for (let i = 0; i < 2; i++) buffers[i][slot] = pair[i] += feedback * buffers[i][slot];
     };
   }
-  const {
-    filter_type: type, filter_cutoff: cutoff,
-    filter_lfo_depth: lfoDepth, filter_lfo_shape: lfoShape,
-  } = control;
+  const type = control.filter_type;
   if (type === "off") return null;
-  const coefficients = value => butterworth(Math.min(value, rate * 0.495), rate, 2, type === "hp")[0];
+  const coefficients = (value, filterType = control.filter_type) =>
+    butterworth(Math.min(value, rate * 0.495), rate, 2, filterType === "hp")[0];
   const band = type === "bp";
-  const sections = band ? [butterworth(0.7 * cutoff, rate, 2, true)[0], coefficients(1.4 * cutoff)] : [coefficients(cutoff)];
+  const sections = band ? [butterworth(0.7 * control.filter_cutoff, rate, 2, true)[0], coefficients(1.4 * control.filter_cutoff)] : [coefficients(control.filter_cutoff)];
   const left = cascade(sections);
   const right = cascade(sections);
-  let previousBlock = -1;
+  let previousBlock = -1, phase = 0;
+  const blockSize = initial?.curves?.filter_cutoff || initial?.curves?.filter_lfo_rate ? 128 : 4096;
   return (pair, frame) => {
-    const block = Math.floor(frame / 4096);
-    if ((lfoDepth > 0.001 || initial?.catalog) && block !== previousBlock) {
-      const cycle = control.filter_lfo_rate * block * 4096 / rate;
+    const block = Math.floor(frame / blockSize);
+    if ((control.filter_lfo_depth > 0.001 || initial?.catalog) && block !== previousBlock) {
+      const cycle = phase;
+      phase = (phase + control.filter_lfo_rate * blockSize / rate) % 1;
       const position = cycle % 1;
-      const lfo = lfoShape === "triangle" ? 1 - 2 * Math.abs(2 * position - 1)
-        : lfoShape === "square" ? (position < 0.5 ? 1 : -1)
+      const lfo = control.filter_lfo_shape === "triangle" ? 1 - 2 * Math.abs(2 * position - 1)
+        : control.filter_lfo_shape === "square" ? (position < 0.5 ? 1 : -1)
           : Math.sin(TAU * cycle);
-      const fc = Math.min(rate * 0.495, control.filter_cutoff * 2 ** (2 * lfoDepth * lfo));
+      const fc = Math.min(rate * 0.495, control.filter_cutoff * 2 ** (2 * control.filter_lfo_depth * lfo));
       sections[0] = band ? butterworth(0.7 * fc, rate, 2, true)[0] : coefficients(fc);
       if (band) sections[1] = coefficients(1.4 * fc);
       previousBlock = block;
@@ -232,13 +234,15 @@ function createLayer(cfg, initial, rate, enableTone = true) {
       : cfg.type === "granular"
         ? createGranularOscillator(cfg, initial, rate)
         : createFmOscillator(cfg, initial, rate);
-  const drive = cfg.distortion_drive > 0 && distortion(cfg, rate);
+  const auto = initial.curves || {};
+  const frames = initial.duration * rate;
+  const drive = (cfg.distortion_drive > 0 || auto.distortion_drive) && distortion(cfg, rate);
   const phaseShift = cfg.phaser_wet > 0 && phaser(cfg, rate);
   const flanger = initial.catalog && cfg.flanger_wet && createFlanger({
     wet: cfg.flanger_wet, rate: cfg.flanger_rate, depth: cfg.flanger_depth, feedback: cfg.flanger_feedback,
   }, rate);
-  const chorusL = createChorus(cfg, rate);
-  const chorusR = createChorus(cfg, rate);
+  const chorusL = createChorus(cfg, rate, initial.curves?.chorus_rate);
+  const chorusR = createChorus(cfg, rate, initial.curves?.chorus_rate);
   const pair = new Float64Array(2);
   let filterConfig = cfg;
   let tone = enableTone ? createToneFilter(cfg, rate, initial) : createStaticToneFilter(cfg, rate);
@@ -269,6 +273,10 @@ function createLayer(cfg, initial, rate, enableTone = true) {
         widthNorm = Math.sqrt((1 + width ** 2) * 0.5);
       }
       rampRemaining--;
+    }
+    if (auto.width) {
+      width = curveAt(auto.width, frame, frames);
+      widthNorm = Math.sqrt((1 + width ** 2) * 0.5);
     }
     if (mono) {
       pair[0] = pair[1] = oscillator(time);
@@ -318,8 +326,10 @@ function createLayer(cfg, initial, rate, enableTone = true) {
       left = flanger[0](left, frame, time);
       right = flanger[1](right, frame, time);
     }
-    const l = (phaseShift ? phaseShift[0](left, time) : left) * mixGain;
-    const r = (phaseShift ? phaseShift[1](right, time) : right) * mixGain;
+    const volume = auto.volume_db
+      ? mixGain * amplitude(curveAt(auto.volume_db, frame, frames) - cfg.volume_db) : mixGain;
+    const l = (phaseShift ? phaseShift[0](left, time) : left) * volume;
+    const r = (phaseShift ? phaseShift[1](right, time) : right) * volume;
     if (peaks) peaks[index] = Math.max(peaks[index], Math.abs(l), Math.abs(r));
     mix[0] += l;
     mix[1] += r;
@@ -337,7 +347,7 @@ function createLayer(cfg, initial, rate, enableTone = true) {
         toneRamp = immediate ? 0 : rampFrames;
         if (immediate) tone = incomingTone;
       }
-      const gain = control.muted ? 0 : amplitude(control.volume_db - cfg.volume_db);
+      const gain = control.muted ? 0 : auto.volume_db ? 1 : amplitude(control.volume_db - cfg.volume_db);
       const pan = resolvePan(control.pan);
       if (targetGain === gain && targetPan === pan && targetWidth === control.width) return;
       targetGain = gain;
@@ -497,14 +507,19 @@ function createPilotEngine(preset, initial, rate, enableTone = true) {
   const environment = createEnvironment(preset, initial.seed, rate);
   const dcLeft = environment ? cascade(dcBlock) : null;
   const dcRight = environment ? cascade(dcBlock) : null;
-  const masterFilters = environment ? masterEq : [...dcBlock, ...masterEq];
+  const global = initial.catalog ? initial.curves : {};
+  const frames = rate * preset.duration;
+  const masterFilters = environment ? [...masterEq] : [...dcBlock, ...masterEq];
+  if (global.master_air_db) masterFilters.push(airShelf(preset.master.eq.air_hz, 0, rate));
   const leftFilter = cascade(masterFilters);
   const rightFilter = cascade(masterFilters);
   const curves = [];
   if (initial.catalog) {
     initial.layers.forEach((layer, i) => {
       for (const [key, table] of Object.entries(layer.curves)) {
-        curves.push({ target: preset.layers[i], key, table });
+        if (!["volume_db", "width", "granular_position"].includes(key)) {
+          curves.push({ target: preset.layers[i], key, table });
+        }
       }
     });
     if (preset.binaural && initial.curves.binaural_beat_hz) {
@@ -513,8 +528,8 @@ function createPilotEngine(preset, initial, rate, enableTone = true) {
   }
   let beatPhase = 0;
   const binaural = initial.catalog && preset.binaural?.enabled ? preset.binaural : null;
-  const drive = initial.catalog && preset.saturation ? 1 + 3 * preset.saturation : 0;
-  const norm = Math.tanh(drive);
+  let drive = initial.catalog && preset.saturation ? 1 + 3 * preset.saturation : 0;
+  let norm = Math.tanh(drive);
   const comp = preset.master.comp;
   const threshold = amplitude(comp.threshold_db);
   const kneeLow = threshold * amplitude(-comp.knee_db / 2);
@@ -543,12 +558,16 @@ function createPilotEngine(preset, initial, rate, enableTone = true) {
 
     render(left, right, peaks) {
       for (let i = 0; i < left.length; i++, frame++) {
-        if (curves.length && frame % 128 === 0) {
-          const progress = Math.min(1, frame / (rate * preset.duration));
-          for (const { target, key, table } of curves) {
-            const pos = progress * (table.length - 1);
-            const j = Math.floor(pos);
-            target[key] = table[j] + (pos - j) * (table[Math.ceil(pos)] - table[j]);
+        if (frame % 128 === 0) {
+          for (const {target, key, table} of curves) target[key] = curveAt(table, frame, frames);
+          if (global.master_air_db) {
+            masterFilters[masterFilters.length - 1] = airShelf(preset.master.eq.air_hz,
+              curveAt(global.master_air_db, frame, frames), rate);
+          }
+          if (global.saturation) {
+            const amount = curveAt(global.saturation, frame, frames);
+            drive = amount > 0 ? 1 + 3 * amount : 0;
+            norm = Math.tanh(drive);
           }
         }
         mix.fill(0);
@@ -574,16 +593,25 @@ function createPilotEngine(preset, initial, rate, enableTone = true) {
           const ratio = 1 + (comp.ratio - 1) * (envelope - kneeLow) / (kneeHigh - kneeLow);
           gain *= (threshold / envelope) ** (1 - 1 / ratio);
         }
+        if (global.master_output_db) {
+          gain *= amplitude(curveAt(global.master_output_db, frame, frames) - preset.master.output_gain_db);
+        }
         left[i] = l * gain;
         right[i] = r * gain;
         if (binaural) {
           const t = TAU * frame / rate;
-          if (binaural.method === "carrier") {
+          const beat = global.binaural_beat_hz
+            ? curveAt(global.binaural_beat_hz, frame, frames) : binaural.beat_hz;
+          if (binaural.method === "carrier" && global.binaural_beat_hz) {
+            left[i] += Math.sin(t * binaural.carrier_hz - beatPhase) * binaural.carrier_amplitude;
+            right[i] += Math.sin(t * binaural.carrier_hz + beatPhase) * binaural.carrier_amplitude;
+            beatPhase = (beatPhase + Math.PI * beat / rate) % TAU;
+          } else if (binaural.method === "carrier") {
             left[i] += Math.sin(t * (binaural.carrier_hz - binaural.beat_hz / 2)) * binaural.carrier_amplitude;
             right[i] += Math.sin(t * (binaural.carrier_hz + binaural.beat_hz / 2)) * binaural.carrier_amplitude;
           } else {
             const tremolo = 0.85 + 0.15 * Math.cos(beatPhase);
-            beatPhase = (beatPhase + TAU * binaural.beat_hz / rate) % TAU;
+            beatPhase = (beatPhase + TAU * beat / rate) % TAU;
             left[i] *= tremolo;
             right[i] *= tremolo;
           }
@@ -605,12 +633,18 @@ export function upsample(signal, kernel) {
   return output;
 }
 
-export function saturate(signal, amount, initial) {
+export function saturate(signal, amount, initial, curve, start, frames) {
   const kernel = initial.resampleKernel;
   const up = upsample(signal, kernel);
   const drive = 1 + 3 * amount;
   const norm = Math.tanh(drive);
-  for (let i = 0; i < up.length; i++) up[i] = Math.tanh(up[i] * drive) / norm;
+  for (let i = 0; i < up.length; i++) {
+    if (curve) {
+      const current = curveAt(curve, start + i / 4, frames);
+      const d = 1 + 3 * current;
+      if (current > 0) up[i] = Math.tanh(up[i] * d) / Math.tanh(d);
+    } else up[i] = Math.tanh(up[i] * drive) / norm;
+  }
 
   // Match SciPy's odd extension and steady-state initialization for SOS filtfilt.
   const pad = 3 * (2 * initial.antialias.length + 1);

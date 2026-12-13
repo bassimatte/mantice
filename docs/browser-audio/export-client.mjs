@@ -22,9 +22,11 @@ async function loadImpulse(reverb, signal, rate) {
 
 export async function renderStandard({ config, mix }, seed, balanced, signal, progress, format = "wav", rate = 22050) {
   signal.throwIfAborted();
+  const {reverb, automation} = config.preset;
+  const fullTail = reverb && automation?.reverb_decay_trim?.enabled;
   const [{ snapshot, state }, impulse] = await Promise.all([
     prepareCatalog(config, seed, rate),
-    loadImpulse(config.preset.reverb, signal, rate),
+    loadImpulse(fullTail ? {...reverb, decay_trim:1} : reverb, signal, rate),
   ]);
   return runExport({snapshot, state, impulse, mix, balanced, format, rate}, signal, progress);
 }

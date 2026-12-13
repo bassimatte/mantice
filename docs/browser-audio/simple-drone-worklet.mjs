@@ -76,16 +76,18 @@ registerProcessor("mantice-drone-pilot", DronePilotProcessor);
 class PostEffectsProcessor extends AudioWorkletProcessor {
   constructor({processorOptions}) {
     super();
-    this.post = globalEffects(processorOptions, sampleRate);
+    this.post = globalEffects(processorOptions, sampleRate, processorOptions.curve);
   }
 
   process([input], [output]) {
     if (!input.length) return false;
     for (let c = 0; c < 2; c++) {
       const apply = this.post[c];
-      for (let i = 0; i < output[c].length; i++) output[c][i] = apply(input[c][i]);
+      const source = input[c] || input[0];
+      const target = output[c] || output[0];
+      for (let i = 0; i < target.length; i++) target[i] = apply(source[i] || 0);
     }
-    return false;
+    return true;
   }
 }
 registerProcessor("mantice-post-effects", PostEffectsProcessor);

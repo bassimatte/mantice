@@ -17,13 +17,21 @@ function lowpass(rate, q) {
 }
 
 export function distortion(cfg, rate) {
-  const d = 1 + 4 * cfg.distortion_drive;
-  const norm = Math.tanh(d);
+  let drive, d, norm;
   return [0, 1].map(() => {
     const first = lowpass(rate, 1 / (2 * Math.cos(Math.PI / 8)));
     const second = lowpass(rate, 1 / (2 * Math.cos(3 * Math.PI / 8)));
-    return x => second(first(cfg.distortion_type === "hard"
-      ? Math.max(-1, Math.min(1, x * d)) / d : Math.tanh(x * d) / norm));
+    return x => {
+      if (drive !== cfg.distortion_drive) {
+        drive = cfg.distortion_drive;
+        d = 1 + 4 * drive;
+        norm = Math.tanh(d);
+      }
+      const shaped = second(first(cfg.distortion_type === "hard"
+        ? Math.max(-1, Math.min(1, x * d)) / d : Math.tanh(x * d) / norm));
+      // Crossfade the first hundredth of automated drive to avoid a step at bypass.
+      return drive >= 0.01 ? shaped : x + (shaped - x) * drive * 100;
+    };
   });
 }
 
@@ -66,7 +74,7 @@ export function flanger({wet, depth, rate: speed, feedback}, rate) {
 
 // Crossfade two fractional delay taps half a window apart. Window the delay
 // relative to the write head so the tap wrapping through zero is always muted.
-function shimmer({pitch_semitones, wet, feedback}, rate) {
+function shimmer({pitch_semitones, wet, feedback}, rate, curve, frames) {
   const size = 2 ** Math.ceil(Math.log2(rate * 0.2));
   const mask = size - 1;
   const step = 2 ** (pitch_semitones / 12) - 1;
@@ -82,14 +90,15 @@ function shimmer({pitch_semitones, wet, feedback}, rate) {
       const shifted = weight * tap(frame + phase) + (1 - weight) * tap(frame + phase + size / 2);
       buffer[frame & mask] = value + feedback * shifted;
       phase = (phase + step + size) % size;
-      return value + (shifted - value) * wet;
+      return value + (shifted - value) * (curve ? curveAt(curve, frame, frames) : wet);
     };
   });
 }
 
-export function globalEffects(preset, rate) {
+export function globalEffects(preset, rate, curve) {
   const flange = preset.flanger?.wet > 0 && flanger(preset.flanger, rate);
-  const shift = preset.shimmer?.wet > 0 && shimmer(preset.shimmer, rate);
+  const shift = (preset.shimmer?.wet > 0 || curve) &&
+    shimmer(preset.shimmer, rate, curve, rate * (preset.duration ?? 1));
   if (!flange && !shift) return null;
   return [0, 1].map(c => {
     let frame = 0;
@@ -100,4 +109,31 @@ export function globalEffects(preset, rate) {
       return value;
     };
   });
+}
+
+// A table spans the preset duration. Live playback holds the final value.
+export function curveAt(table, frame, frames) {
+  const pos = Math.max(0, Math.min(1, frame / frames)) * (table.length - 1);
+  const i = Math.floor(pos);
+  return table[i] + (pos - i) * (table[Math.ceil(pos)] - table[i]);
+}
+
+// RBJ high shelf, matching the Air band in master_processing.py.
+export function airShelf(hz, db, rate) {
+  const w = TAU * Math.min(rate * 0.4995, Math.max(1, hz)) / rate;
+  const a = 10 ** (db / 40);
+  const cos = Math.cos(w);
+  const k = Math.sqrt(2 * a) * Math.sin(w);
+  const sum = a + 1, diff = a - 1;
+  const den = sum - diff * cos + k;
+  return [a * (sum + diff * cos + k) / den, -2 * a * (diff + sum * cos) / den,
+    a * (sum + diff * cos - k) / den, 1, 2 * (diff - sum * cos) / den, (sum - diff * cos - k) / den];
+}
+
+// The short end of the decay control retains the early reflections.
+export function earlyImpulse(samples, rate) {
+  const early = samples.slice(0, Math.ceil(rate * 0.08));
+  const fade = Math.ceil(early.length * 0.1);
+  for (let i = 0; i < fade; i++) early[early.length - 1 - i] *= i / fade;
+  return early;
 }

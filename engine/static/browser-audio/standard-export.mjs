@@ -1,4 +1,4 @@
-import { globalEffects } from "./effects.mjs";
+import { globalEffects, curveAt, earlyImpulse } from "./effects.mjs";
 import { createEncoder } from "./encoder.mjs";
 import { cascade, createCatalogEngine, saturate, upsample } from "./simple-drone.mjs";
 import { fft } from "./wavetable-pilot.mjs";
@@ -109,7 +109,10 @@ export async function exportStandard({snapshot, state, mix, impulse, balanced, r
   const encoder = await createEncoder(format, frames, rate, bits);
   const amount = preset.saturation;
   preset.saturation = 0; // Apply saturation after synthesis at 4x, as in the server export.
-  const engine = createCatalogEngine(snapshot, state, rate);
+  const {saturation, reverb_decay_trim: decay, shimmer_wet} = state.curves;
+  const engine = createCatalogEngine(snapshot, {
+    ...state, curves: {...state.curves, saturation: null},
+  }, rate);
   engine.setMix(mix, true);
   let remaining = frames;
   function synthesize() {
@@ -120,16 +123,25 @@ export async function exportStandard({snapshot, state, mix, impulse, balanced, r
     return pair;
   }
 
-  const post = globalEffects(preset, rate);
+  const post = globalEffects(preset, rate, shimmer_wet);
+  const early = decay && impulse?.map(channel => convolver(earlyImpulse(channel, rate)));
   const reverbs = impulse?.map(channel => convolver(channel));
   const blocks = [];
   let dryEnergy = 0, wetEnergy = 0, rendered = 0;
   for await (const {padded, offset, length} of windows(synthesize, 256)) {
     const dry = padded.map(channel => {
-      if (amount > 0.01) saturate(channel, amount, filters);
+      if (saturation || amount > 0.01) saturate(channel, amount, filters, saturation, rendered - offset, frames);
       return channel.subarray(offset, offset + length);
     });
     const wet = reverbs ? stereo(c => reverbs[c](dry[c])) : [];
+    if (early) {
+      for (let c = 0; c < 2; c++) {
+        const short = early[c](dry[c]);
+        for (let i = 0; i < length; i++) {
+          wet[c][i] = short[i] + (wet[c][i] - short[i]) * curveAt(decay, rendered + i, frames);
+        }
+      }
+    }
     if (reverbs) {
       dryEnergy += energy(dry[0]) + energy(dry[1]);
       wetEnergy += energy(wet[0]) + energy(wet[1]);

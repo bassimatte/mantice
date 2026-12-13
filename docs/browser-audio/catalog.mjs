@@ -3,7 +3,7 @@ import { createGrainRandom, decodeGrainSamples } from "./granular-pilot.mjs";
 import { decodePilotWavetables } from "./wavetable-pilot.mjs";
 import { prepareGrainState, prepareTremorState } from "./simple-drone.mjs";
 
-function automation(curves, seed) {
+export function automation(curves, seed, limits) {
   const values = {};
   const random = createGrainRandom(seed);
   for (const [key, curve] of Object.entries(curves || {})) {
@@ -19,9 +19,14 @@ function automation(curves, seed) {
         }
       }
       const peak = Math.max(1e-8, ...table.map(Math.abs));
-      for (let i = 0; i < table.length; i++) table[i] = curve.center + curve.depth * table[i] / peak;
+      const [min, max] = limits?.[key] ?? [-Infinity, Infinity];
+      for (let i = 0; i < table.length; i++) {
+        table[i] = Math.max(min, Math.min(max, curve.center + curve.depth * table[i] / peak));
+      }
     } else {
-      const points = curve.breakpoints;
+      const points = curve.breakpoints ?? [
+        {t: 0, value: curve.start}, {t: 1, value: curve.end, shape: curve.shape},
+      ];
       let j = 1;
       for (let i = 0; i < table.length; i++) {
         const t = i / (table.length - 1);
@@ -60,10 +65,10 @@ export async function prepareCatalog(config, seed, rate, cache = {}) {
   const voices = initializePilotVoices(preset.layers, seed);
   const layers = preset.layers.map((cfg, i) => ({
     ...initial.layers[i],
-    curves: automation(cfg.automation, seed + i),
+    curves: automation(cfg.automation, seed + i, initial.curveLimits),
     ...(cfg.type === "wavetable" ? unison(cfg, seed, i) : { voices: voices[i] }),
   }));
-  let state = { ...initial, layers, seed, catalog: true, curves: automation(preset.automation, seed) };
+  let state = { ...initial, layers, seed, catalog: true, curves: automation(preset.automation, seed, initial.curveLimits) };
   if (preset.layers.some(l => l.type === "wavetable")) {
     const tables = await (cache.tables ??= decodePilotWavetables(snapshot, import.meta.url));
     state = prepareTremorState(snapshot, state, tables, rate);

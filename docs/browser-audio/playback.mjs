@@ -1,3 +1,4 @@
+import { earlyImpulse } from "./effects.mjs";
 import { assetUrl } from "./asset-url.mjs";
 import { prepareCatalog } from "./catalog.mjs";
 import { initializePilotVoices, initializeWavetablePhases } from "./pilot-seed.mjs";
@@ -45,7 +46,7 @@ export async function matchImpulseRate(context, impulse) {
   return render.startRendering();
 }
 
-export function connectVoice(context, node, output, impulse, reverb, wetRmsGain, curve, duration) {
+export function connectVoice(context, node, output, impulse, reverb, wetRmsGain, curve, duration, decay) {
   if (!impulse) {
     node.connect(output);
     return [];
@@ -65,6 +66,7 @@ export function connectVoice(context, node, output, impulse, reverb, wetRmsGain,
   convolver.buffer = impulse;
   node.connect(dry).connect(output);
   const effects = [dry, wet, convolver];
+  let send = node;
   if (wetRmsGain == null && (reverb.pre_delay_ms || reverb.modulation_depth)) {
     const delay = context.createDelay();
     const depth = context.createGain();
@@ -74,10 +76,30 @@ export function connectVoice(context, node, output, impulse, reverb, wetRmsGain,
     oscillator.frequency.value = 0.2;
     oscillator.connect(depth).connect(delay.delayTime);
     oscillator.start();
-    node.connect(delay).connect(convolver);
+    send = node.connect(delay);
     effects.push(delay, depth, oscillator);
-  } else node.connect(convolver);
-  convolver.connect(wet).connect(output);
+  }
+  send.connect(convolver);
+  if (decay) {
+    const short = context.createConvolver();
+    const early = context.createGain();
+    const full = context.createGain();
+    const samples = earlyImpulse(impulse.getChannelData(0), context.sampleRate);
+    const buffer = context.createBuffer(impulse.numberOfChannels, samples.length, context.sampleRate);
+    buffer.copyToChannel(samples, 0);
+    for (let c = 1; c < impulse.numberOfChannels; c++) {
+      buffer.copyToChannel(earlyImpulse(impulse.getChannelData(c), context.sampleRate), c);
+    }
+    short.normalize = false;
+    short.buffer = buffer;
+    const start = context.currentTime;
+    early.gain.setValueCurveAtTime(decay.map(x => 1 - x), start, duration);
+    full.gain.setValueCurveAtTime(decay, start, duration);
+    send.connect(short).connect(early).connect(wet);
+    convolver.connect(full).connect(wet);
+    effects.push(short, early, full);
+  } else convolver.connect(wet);
+  wet.connect(output);
   return effects;
 }
 
@@ -217,7 +239,8 @@ async function startBrowserVoice(context, presetId, destination, callbacks, requ
   ]);
   if (!callbacks.active()) return null;
   if (config && assets.reverb?.enabled) {
-    const { space, decay_trim } = assets.reverb;
+    const { space } = assets.reverb;
+    const decay_trim = assets.state.curves.reverb_decay_trim ? 1 : assets.reverb.decay_trim;
     if (cache.space !== space) {
       cache.space = space;
       cache.wav = fetchAsset("/api/browser-audio/impulse/" + space, "arrayBuffer");
@@ -280,18 +303,18 @@ async function startBrowserVoice(context, presetId, destination, callbacks, requ
   node.addEventListener("processorerror", callbacks.failed, { once: true });
   try {
     const {shimmer, flanger} = snapshot.synthesis_constructor.preset;
-    let output = destination;
-    if (shimmer?.wet > 0 || flanger?.wet > 0) {
+    let output = node;
+    if (shimmer?.wet > 0 || state.curves?.shimmer_wet || flanger?.wet > 0) {
       output = new AudioWorkletNode(context, "mantice-post-effects", {
         channelCount: 2, channelCountMode: "explicit", outputChannelCount: [2],
-        processorOptions: {shimmer, flanger},
+        processorOptions: {shimmer, flanger, duration:config?.preset.duration, curve:state.curves?.shimmer_wet},
       });
       nodes.push(output);
       output.addEventListener("processorerror", callbacks.failed, {once: true});
-      output.connect(destination);
+      node.connect(output);
     }
-    nodes.push(...connectVoice(context, node, output, decoded, reverb, state.liveReverbRmsGain,
-      state.curves?.reverb_mix, config?.preset.duration));
+    nodes.push(...connectVoice(context, output, destination, decoded, reverb, state.liveReverbRmsGain,
+      state.curves?.reverb_mix, config?.preset.duration, state.curves?.reverb_decay_trim));
     return {
       stop,
       seed: processorState.seed,

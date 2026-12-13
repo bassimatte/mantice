@@ -791,7 +791,8 @@ def _ui_params_to_preset(params: dict) -> dict:
             "wet":             float(shimmer_ui.get("wet", 0.0)),
             "pitch_semitones": float(shimmer_ui.get("pitch_semitones", 12.0)),
             "feedback":        float(shimmer_ui.get("feedback", 0.5)),
-        } if float(shimmer_ui.get("wet", 0.0)) > 0 else None,
+        } if (float(shimmer_ui.get("wet", 0.0)) > 0 or
+              ((params.get("automation") or {}).get("shimmer_wet") or {}).get("enabled")) else None,
         "flanger": {
             "wet":      float(flanger_ui.get("wet", 0.0)),
             "rate":     float(flanger_ui.get("rate", 0.25)),
@@ -1305,6 +1306,10 @@ def _browser_coefficients(preset):
     from .master_processing import _build_filter_chain
     from .streaming_engine import VOWEL_FORMANTS
 
+    # The worklet supplies the moving shelf instead of stacking it on a static one.
+    master = preset["master"]
+    if preset["automation"].get("master_air_db", {}).get("enabled"):
+        master = {**master, "eq": {**master["eq"], "air_db": 0}}
     rate = 22050
     bands = {"sub": 140, "mid": [140, 1500], "high": [1500, 7000]}
     layers = []
@@ -1331,9 +1336,61 @@ def _browser_coefficients(preset):
     return {"preset": preset, "initial": {
         "sampleRate": rate, "layers": layers,
         "dcBlock": butter(4, 18, "high", fs=rate, output="sos").tolist(),
-        "masterEq": [row.tolist() for section in _build_filter_chain(preset["master"], rate)
+        "masterEq": [row.tolist() for section in _build_filter_chain(master, rate)
                      for row in section],
     }}
+
+
+_GLOBAL_CURVES = {
+    "reverb_mix": (0, 1), "reverb_decay_trim": (0, 1), "shimmer_wet": (0, 1),
+    "binaural_beat_hz": (0.5, 40), "master_air_db": (-12, 12),
+    "master_output_db": (-60, 12), "saturation": (0, 1),
+}
+_LAYER_CURVES = {
+    "filter_cutoff": (20, 20000), "fm_index": (0, 20), "distortion_drive": (0, 5),
+    "volume_db": (-60, 6), "width": (0, 2), "chorus_rate": (0, 20),
+    "lfo_rate": (0, 5), "detune_cents": (0, 100), "granular_position": (0, 1),
+}
+
+
+def _valid_browser_curves(curves, ranges):
+    """Bound work per control and accept partial timelines used by Quick Set."""
+    def inside(value, low, high):
+        return type(value) in (float, int) and low <= value <= high
+
+    if not isinstance(curves, dict):
+        return False
+    for key, curve in curves.items():
+        if not isinstance(curve, dict) or type(curve.get("enabled", False)) is not bool:
+            return False
+        if not curve.get("enabled"):
+            continue
+        if key not in ranges:
+            return False
+        low, high = ranges[key]
+        mode = curve.get("mode", "breakpoints")
+        if mode == "random_walk":
+            if not (inside(curve.get("center"), low, high)
+                    and inside(curve.get("depth"), 0, high - low)
+                    and curve.get("speed", "med") in ("slow", "med", "fast")):
+                return False
+            continue
+        if mode != "breakpoints":
+            return False
+        points = curve.get("breakpoints", [
+            {"t": 0, "value": curve.get("start")},
+            {"t": 1, "value": curve.get("end"), "shape": curve.get("shape", "linear")},
+        ])
+        if not isinstance(points, list) or not 2 <= len(points) <= 1024:
+            return False
+        previous = -1
+        for point in points:
+            if not (isinstance(point, dict) and inside(point.get("t"), 0, 1)
+                    and point["t"] > previous and inside(point.get("value"), low, high)
+                    and point.get("shape", "linear") in ("linear", "scurve", "exp")):
+                return False
+            previous = point["t"]
+    return True
 
 
 def _browser_custom_config(params):
@@ -1362,19 +1419,19 @@ def _browser_custom_config(params):
     if reverb and (reverb.get("space") not in {"hall", "plate", "cathedral", "infinite", "cave"}
                    or not 0 <= reverb["mix"] <= 1 or not 0 < reverb["decay_trim"] <= 1):
         return None
-    if any(c.get("enabled") for c in preset["automation"].values()):
+    if not _valid_browser_curves(preset["automation"], _GLOBAL_CURVES):
         return None
     for layer in preset["layers"]:
         if not (0 <= layer["phaser_wet"] <= 1 and 0 <= layer["distortion_drive"] <= 5):
             return None
-        if layer["distortion_drive"] and layer["distortion_type"] not in {"hard", "soft"}:
+        if layer["distortion_type"] not in {"hard", "soft"}:
             return None
         if layer["phaser_wet"] and not (
                 2 <= layer["phaser_stages"] <= 12 and 0 <= layer["phaser_rate"] <= 20
                 and 0 <= layer["phaser_depth"] <= 1 and 20 <= layer["phaser_center_hz"] <= 20000
                 and abs(layer["phaser_feedback"]) <= 0.95):
             return None
-        if any(c.get("enabled") for c in layer["automation"].values()):
+        if not _valid_browser_curves(layer["automation"], _LAYER_CURVES):
             return None
         if not (1 <= layer["voices"] <= 64 and 1 <= layer["harmonics"] <= 16
                 and 1 <= layer["root"] <= 20000 and 0 <= layer["chorus_depth"] <= 0.1
@@ -1415,7 +1472,11 @@ def _browser_custom_config(params):
         asset = (_SAMPLES_DIR / source).resolve()
         if not asset.is_relative_to(_SAMPLES_DIR.resolve()) or (kind == "wavetable" and not asset.is_file()):
             return None
-    return _browser_coefficients(preset)
+    config = _browser_coefficients(preset)
+    if config:
+        # Walk centers can be on a boundary. Clamp the generated samples in JS.
+        config["initial"]["curveLimits"] = {**_GLOBAL_CURVES, **_LAYER_CURVES}
+    return config
 
 
 @app.post("/api/browser-audio/config")
@@ -2386,6 +2447,8 @@ async def save_preset_endpoint(request: Request):
             "reverb": preset_data.get("reverb", {}),
             "flanger": preset_data.get("flanger"),
             "shimmer": preset_data.get("shimmer"),
+            "automation": preset_data["automation"],
+            "master": preset_data["master"],
             "spatial": {
                 "depth": preset_data.get("spatial_depth", 1.0),
                 "wetness": preset_data.get("spatial_wet", 0.7),
@@ -2454,6 +2517,7 @@ async def save_preset_endpoint(request: Request):
                 l_out["noise_color"] = layer.get("noise_color", "pink")
                 l_out["spread"] = float(layer.get("spread", 1.0))
                 l_out["blend"] = float(layer.get("blend", 1.0))
+            l_out["automation"] = layer["automation"]
             for key, value in layer.items():
                 if key.startswith(("flanger_", "phaser_", "distortion_")):
                     l_out[key] = value
