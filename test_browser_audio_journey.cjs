@@ -42,6 +42,20 @@ async function verify() {
       const first = currentJourney.steps[0];
       first.presetParams = (await api('/api/preset/load?path=' + encodeURIComponent(first.presetPath))).params;
       first.presetParams.layers[0].volume_db = -13;
+      first.presetParams.automation = {
+        reverb_decay_trim: {enabled:true, breakpoints:[{t:0,value:0.2},{t:1,value:0.9}]},
+        shimmer_wet: {enabled:true, breakpoints:[{t:0,value:0},{t:1,value:0.35}]},
+        master_air_db: {enabled:true, breakpoints:[{t:0,value:-3},{t:1,value:3}]},
+        master_output_db: {enabled:true, breakpoints:[{t:0,value:-6},{t:1,value:0}]},
+        saturation: {enabled:true, breakpoints:[{t:0,value:0.1},{t:1,value:0.6}]},
+      };
+      first.presetParams.layers[0].automation = {
+        volume_db: {enabled:true, breakpoints:[{t:0,value:-36},{t:1,value:-6}]},
+        distortion_drive: {enabled:true, breakpoints:[{t:0,value:0},{t:1,value:0.8}]},
+        chorus_rate: {enabled:true, breakpoints:[{t:0,value:0.1},{t:1,value:4}]},
+        detune_cents: {enabled:true, breakpoints:[{t:0,value:2},{t:1,value:30}]},
+        granular_position: {enabled:true, breakpoints:[{t:0,value:0.1},{t:1,value:0.9}]},
+      };
       renderJourneyCard();
     });
     async function download(loop, seconds, seed = 0) {

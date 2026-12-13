@@ -1,4 +1,4 @@
-import { globalEffects } from "./effects.mjs";
+import { curveAt, earlyImpulse, globalEffects } from "./effects.mjs";
 import { createEncoder } from "./encoder.mjs";
 import { createCatalogEngine } from "./simple-drone.mjs";
 import { convolver } from "./standard-export.mjs";
@@ -85,8 +85,10 @@ function voice({snapshot, state, mix, impulse}, span, rate) {
     synthesis_constructor: {...snapshot.synthesis_constructor, preset},
   }, {...state, layers}, rate);
   engine.setMix(mix, true);
-  const post = globalEffects(preset, rate);
+  const post = globalEffects(preset, rate, state.curves.shimmer_wet);
   const effects = impulse?.map(channel => wetPath(channel, preset.reverb, rate));
+  const decay = state.curves.reverb_decay_trim;
+  const early = decay && impulse?.map(channel => wetPath(earlyImpulse(channel, rate), preset.reverb, rate));
   const curve = state.curves.reverb_mix;
   return (output, offset) => {
     const first = Math.max(0, span.start - offset);
@@ -117,8 +119,13 @@ function voice({snapshot, state, mix, impulse}, span, rate) {
         amount = curve[j] + (curve[j + 1] - curve[j]) * (t - j);
       }
       for (let c = 0; c < 2; c++) {
+        let wetSample = wet ? wet[c][i] : 0;
+        if (early) {
+          const decayValue = curveAt(decay, frame - span.start, duration);
+          wetSample = early[c][i] + (wetSample - early[c][i]) * decayValue;
+        }
         let sample = dry[c][i - first] * (1 - amount)
-          + (wet ? wet[c][i] * amount * (state.liveReverbRmsGain ?? 0.04) : 0);
+          + (wet ? wetSample * amount * (state.liveReverbRmsGain ?? 0.04) : 0);
         if (post) sample = post[c](sample);
         if (!Number.isFinite(sample)) throw Error("Nonfinite journey audio");
         output[c][i] += weight * sample;

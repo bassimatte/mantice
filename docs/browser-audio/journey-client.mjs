@@ -3,8 +3,7 @@ import { prepareCatalog } from "./catalog.mjs";
 import { prepareLiveImpulse, matchImpulseRate } from "./playback.mjs";
 import { timeline } from "./journey.mjs";
 
-// Only attach curves that the journey engine can actually vary. All other
-// edited parameters still go through the ordinary custom preset validator.
+// Attach every curve that the catalog engine can vary during a journey step.
 export function stepAutomation(params) {
   const base = structuredClone(params);
   function extract(target, ranges) {
@@ -30,9 +29,14 @@ export function stepAutomation(params) {
     target.automation = {};
     return curves;
   }
-  const global = extract(base, {reverb_mix:[0,1], binaural_beat_hz:[0.5,40]});
+  const global = extract(base, {
+    reverb_mix:[0,1], reverb_decay_trim:[0,1], shimmer_wet:[0,1],
+    binaural_beat_hz:[0.5,40], master_air_db:[-12,12], master_output_db:[-60,12],
+    saturation:[0,1],
+  });
   const layers = base.layers.map(layer => extract(layer, {
-    volume_db:[-60,6], width:[0,2], fm_index:[0,5], filter_cutoff:[40,8000], lfo_rate:[0.01,4],
+    filter_cutoff:[20,20000], fm_index:[0,20], distortion_drive:[0,5], volume_db:[-60,6], width:[0,2],
+    chorus_rate:[0.01,20], lfo_rate:[0.01,5], detune_cents:[0,100], granular_position:[0,1],
   }));
   return {base, apply(config) {
     const result = structuredClone(config);
@@ -65,8 +69,10 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
 
   async function prepare({config, mix}) {
     const reverb = config.preset.reverb;
-    const key = reverb?.enabled && JSON.stringify([reverb.space, reverb.decay_trim]);
-    if (key && !impulses.has(key)) impulses.set(key, impulseFor(reverb, rate, signal));
+    const decayCurve = config.preset.automation?.reverb_decay_trim?.enabled;
+    const key = reverb?.enabled && JSON.stringify([reverb.space, reverb.decay_trim, Boolean(decayCurve)]);
+    if (key && !impulses.has(key)) impulses.set(key, impulseFor(
+      decayCurve ? {...reverb, decay_trim: 1} : reverb, rate, signal));
     const [{snapshot, state}, impulse] = await Promise.all([
       prepareCatalog(config, payload.seed, rate), key ? impulses.get(key) : null,
     ]);

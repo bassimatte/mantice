@@ -655,3 +655,9 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 
 - Result 7. Pushed 3adf54b to both dev and main. The main mantice deployment and mantice-dev deployment both reported success for that SHA. Production is now running the browser automation release.
 - Next step. Expand the journey automation allowlist to the remaining nine controls, beginning with Reverb Decay, Shimmer Wet, Air EQ, Output Gain, Saturation, Drive, Chorus Rate, Detune and Grain Position. Verify morphing, loops, exports and cancellation on dev before any further production change.
+
+### 13 December 2026 — journey automation expansion
+- Plan 1. Extend stepAutomation to accept the nine remaining controls with the same bounded ranges as custom presets. Carry Reverb Decay through a full-impulse plus early-reflection blend, pass Shimmer Wet curves into the journey post effect, and leave the shared catalog engine responsible for Air EQ, Output Gain, Saturation, Drive, Chorus Rate, Detune and Grain Position. Add journey regression coverage for all nine controls, loops and exports.
+
+- Result 1. Journey steps now accept all seven global and nine layer automation controls with bounded breakpoint and random-walk validation. Reverb Decay blends an early impulse with the full impulse, Shimmer Wet activates a default shimmer configuration when its static Wet value is zero, and the remaining controls flow through the catalog renderer. The journey regression passed live playback, standard and Hi-Res exports, loop and ping-pong paths, cancellation and unsupported-setting handling. The full 138-test Python suite, DSP tests, catalog playback and format matrix passed.
+- Plan 2. Commit and push this journey expansion to dev only. Confirm the mantice-dev deployment SHA and health. Keep main at the already promoted release until this dev change is separately reviewed.

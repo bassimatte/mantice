@@ -97,8 +97,9 @@ function shimmer({pitch_semitones, wet, feedback}, rate, curve, frames) {
 
 export function globalEffects(preset, rate, curve) {
   const flange = preset.flanger?.wet > 0 && flanger(preset.flanger, rate);
-  const shift = (preset.shimmer?.wet > 0 || curve) &&
-    shimmer(preset.shimmer, rate, curve, rate * (preset.duration ?? 1));
+  const shimmerConfig = preset.shimmer ?? {wet: 0, pitch_semitones: 12, feedback: 0.5};
+  const shift = (shimmerConfig.wet > 0 || curve) &&
+    shimmer(shimmerConfig, rate, curve, rate * (preset.duration ?? 1));
   if (!flange && !shift) return null;
   return [0, 1].map(c => {
     let frame = 0;
