@@ -860,7 +860,8 @@ app.mount("/browser-audio", StaticFiles(directory=_STATIC_DIR / "browser-audio")
 async def browser_audio_impulse(space: str):
     if space not in {"cathedral", "infinite", "plate", "hall", "cave"}:
         return JSONResponse({"error": "Unsupported browser audio impulse"}, status_code=404)
-    return FileResponse(_STATIC_DIR.parent / "impulse_responses" / f"{space}.wav", media_type="audio/wav")
+    return FileResponse(_STATIC_DIR.parent / "impulse_responses" / f"{space}.wav", media_type="audio/wav",
+                        headers={"Cache-Control": "private, max-age=3600"})
 
 
 @app.get("/api/browser-audio/preset/{preset_id}")
@@ -1122,7 +1123,8 @@ async def serve_sample(filepath: str):
     sample_path = _SAMPLES_DIR / filepath
     if not sample_path.exists():
         return JSONResponse({"error": "Not found"}, status_code=404)
-    return FileResponse(str(sample_path))
+    headers = {"Cache-Control": "private, max-age=300"} if "/" not in filepath else None
+    return FileResponse(str(sample_path), headers=headers)
 
 
 @app.get("/api/sample-pitch/{filepath:path}")

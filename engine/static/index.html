@@ -12555,9 +12555,9 @@ async function browserJourney(payload, controller, context, output, callbacks) {
   async function resolveStep(step) {
     const path = step.preset_path;
     if (!loaded.has(path)) {
-      loaded.set(path, await api('/api/preset/load?path=' + encodeURIComponent(path), {signal: controller.signal}));
+      loaded.set(path, api('/api/preset/load?path=' + encodeURIComponent(path), {signal: controller.signal}));
     }
-    const data = loaded.get(path);
+    const data = await loaded.get(path);
     const params = step.params || data.params;
     const original = JSON.stringify(params) === JSON.stringify(data.params);
     let config = original && data.browser_live;
@@ -12581,7 +12581,7 @@ async function playBrowserJourney(payload) {
     const context = streamingCtx = new AudioContext();
     const analyser = startSpectrum(context);
     analyser.connect(monitorInputFor(context));
-    await context.resume();
+    await Promise.all([context.resume(), import('/browser-audio/journey-client.mjs')]);
     if (controller.signal.aborted) return;
     await browserJourney(payload, controller, context, analyser, {
       step(index) {

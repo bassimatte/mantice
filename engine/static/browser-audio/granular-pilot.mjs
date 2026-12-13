@@ -1,3 +1,4 @@
+import { cachedSample } from "./sample-cache.mjs";
 import { createMt19937 } from "./seeded-random.mjs";
 
 const TAU = 2 * Math.PI;
@@ -65,23 +66,25 @@ export async function decodeGrainSamples(snapshot, baseUrl) {
 
   return Promise.all(layers.map(async layer => {
     const url = new URL("../../samples/" + layer.source, baseUrl);
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Could not load ${url.pathname} (HTTP ${response.status})`);
-    const audio = await decoder.decodeAudioData(await response.arrayBuffer());
-    const left = audio.getChannelData(0);
-    const right = audio.numberOfChannels === 1 ? left : audio.getChannelData(1);
-    const mono = left.map((sample, index) => (sample + right[index]) / 2);
-    const output = new Float32Array(Math.ceil(mono.length * up / down));
-    for (let frame = 0; frame < output.length; frame++) {
-      const position = frame * down + center;
-      let sample = 0;
-      for (let tap = position % up; tap < taps.length; tap += up) {
-        const source = (position - tap) / up;
-        if (source >= 0 && source < mono.length) sample += taps[tap] * mono[source];
+    return cachedSample("grain:" + url.href, async () => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Could not load ${url.pathname} (HTTP ${response.status})`);
+      const audio = await decoder.decodeAudioData(await response.arrayBuffer());
+      const left = audio.getChannelData(0);
+      const right = audio.numberOfChannels === 1 ? left : audio.getChannelData(1);
+      const mono = left.map((sample, index) => (sample + right[index]) / 2);
+      const output = new Float32Array(Math.ceil(mono.length * up / down));
+      for (let frame = 0; frame < output.length; frame++) {
+        const position = frame * down + center;
+        let sample = 0;
+        for (let tap = position % up; tap < taps.length; tap += up) {
+          const source = (position - tap) / up;
+          if (source >= 0 && source < mono.length) sample += taps[tap] * mono[source];
+        }
+        output[frame] = sample;
       }
-      output[frame] = sample;
-    }
-    return output;
+      return output;
+    });
   }));
 }
 

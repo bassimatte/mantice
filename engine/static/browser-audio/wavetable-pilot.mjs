@@ -1,3 +1,4 @@
+import { cachedSample } from "./sample-cache.mjs";
 const TAU = 2 * Math.PI;
 
 export function fft(real, imag, inverse = false) {
@@ -109,11 +110,13 @@ export async function decodePilotWavetables(snapshot, baseUrl) {
   const layers = snapshot.synthesis_constructor.preset.layers.filter(layer => layer.type === "wavetable");
   return Promise.all(layers.map(async layer => {
     const url = new URL("../../samples/" + layer.wavetable_source, baseUrl);
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Could not load ${url.pathname} (HTTP ${response.status})`);
-    const buffer = await decoder.decodeAudioData(await response.arrayBuffer());
-    if (buffer.numberOfChannels !== 1) throw new Error("Expected a mono pilot wavetable");
-    return buffer.getChannelData(0);
+    return cachedSample("table:" + url.href, async () => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Could not load ${url.pathname} (HTTP ${response.status})`);
+      const buffer = await decoder.decodeAudioData(await response.arrayBuffer());
+      if (buffer.numberOfChannels !== 1) throw new Error("Expected a mono pilot wavetable");
+      return buffer.getChannelData(0);
+    });
   }));
 }
 

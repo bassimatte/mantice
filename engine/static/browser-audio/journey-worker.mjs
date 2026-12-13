@@ -1,6 +1,7 @@
-import { blocks, journeyWav } from "./journey.mjs";
+import { BLOCK, blocks, journeyWav } from "./journey.mjs";
 
-let stream;
+let stream, plan;
+let offset = 0, nextSpan = 0, requested = false;
 self.onmessage = async ({data}) => {
   try {
     if (data.export) {
@@ -13,7 +14,21 @@ self.onmessage = async ({data}) => {
       self.postMessage({wav});
       return;
     }
-    if (data.plan) stream = blocks(data.plan);
+    if (data.plan) {
+      plan = data.plan;
+      stream = blocks(plan);
+    }
+    if (data.asset) plan.assets[data.index] = data.asset;
+    else requested = true;
+    // Receiving an asset may unblock a pending request, but must never
+    // generate an unsolicited block or bypass the client's queue limit.
+    if (!requested) return;
+    while (nextSpan < plan.spans.length && plan.spans[nextSpan].start < offset + BLOCK) {
+      if (!plan.assets[plan.spans[nextSpan].index]) return;
+      nextSpan++;
+    }
+    requested = false;
+    offset += BLOCK;
     const {value, done} = stream.next();
     if (done) self.postMessage({done});
     else self.postMessage({channels: value}, value.map(channel => channel.buffer));

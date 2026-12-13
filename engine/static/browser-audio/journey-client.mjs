@@ -54,22 +54,54 @@ async function impulseFor(reverb, sampleRate, signal) {
 export async function runJourney(payload, resolveStep, signal, callbacks, context, output) {
   const rate = context?.sampleRate ?? 48000;
   const {spans, frames} = timeline(payload.steps, payload.loop, rate);
-  const assets = [], impulses = new Map();
-  for (const step of payload.steps) {
-    signal.throwIfAborted();
-    const {config, mix} = await resolveStep(step);
-    if (!config) throw Error("Unsupported journey step");
-    const {snapshot, state, reverb} = await prepareCatalog(config, payload.seed, rate);
-    let impulse = null;
-    if (reverb?.enabled) {
-      const key = JSON.stringify([reverb.space, reverb.decay_trim]);
-      if (!impulses.has(key)) impulses.set(key, await impulseFor(reverb, rate, signal));
-      impulse = impulses.get(key);
-    }
-    assets.push({snapshot, state, mix, impulse});
-  }
   signal.throwIfAborted();
   const worker = new Worker(new URL("./journey-worker.mjs", import.meta.url), {type: "module"});
+  const impulses = new Map();
+  let stopped = false;
+  let releaseIntro;
+  const intro = context && spans.length > 1 && spans[1].start >= 3 * rate
+    ? new Promise(resolve => { releaseIntro = resolve; }) : null;
+
+  async function prepare({config, mix}) {
+    const reverb = config.preset.reverb;
+    const key = reverb?.enabled && JSON.stringify([reverb.space, reverb.decay_trim]);
+    if (key && !impulses.has(key)) impulses.set(key, impulseFor(reverb, rate, signal));
+    const [{snapshot, state}, impulse] = await Promise.all([
+      prepareCatalog(config, payload.seed, rate), key ? impulses.get(key) : null,
+    ]);
+    return {snapshot, state, mix, impulse};
+  }
+
+  async function load() {
+    // Check compatibility before playing, but let later samples decode while
+    // earlier spans play. Limit concurrent preparations for large sequences.
+    const steps = payload.steps;
+    const configs = [], assets = [];
+    async function batch(task) {
+      let next = 0;
+      async function lane() {
+        while (!stopped && next < steps.length) await task(next++);
+      }
+      await Promise.all([lane(), lane(), lane()]);
+    }
+    await batch(async index => {
+      configs[index] = await resolveStep(steps[index]);
+      if (!configs[index].config) throw Error("Unsupported journey step");
+    });
+    if (stopped) return;
+    if (context) worker.postMessage({plan:{assets, spans, frames, rate}});
+    await batch(async index => {
+      // Don't let a later grain resample block the first scheduled audio.
+      // Short holds and initial crossfades need both voices immediately.
+      if (intro && index > 0) await intro;
+      if (stopped) return;
+      const asset = await prepare(configs[index]);
+      if (stopped) return;
+      if (context) worker.postMessage({index, asset});
+      else assets[index] = asset;
+    });
+    if (!context && !stopped) worker.postMessage({plan:{assets, spans, frames, rate}, export:true});
+  }
   let abort, timer;
   try {
     return await new Promise((resolve, reject) => {
@@ -93,7 +125,7 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
         source.buffer = buffer;
         source.connect(output);
         if (!position) {
-          origin = context.currentTime + 0.35;
+          origin = context.currentTime + 0.085;
           timer = setInterval(highlight, 50);
           callbacks.started();
         }
@@ -101,6 +133,10 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
         source.start(origin + position / rate);
         position += length;
         queued++;
+        if (releaseIntro && position >= rate * 0.75) {
+          releaseIntro();
+          releaseIntro = null;
+        }
         const final = position === limit;
         source.onended = () => {
           source.disconnect();
@@ -119,9 +155,11 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
           else callbacks.progress(data.percent);
         } catch (error) { reject(error); }
       };
-      worker.postMessage({plan: {assets, spans, frames, rate}, export: !context});
+      load().catch(reject);
     });
   } finally {
+    stopped = true;
+    releaseIntro?.();
     clearInterval(timer);
     worker.terminate();
     signal.removeEventListener("abort", abort);
