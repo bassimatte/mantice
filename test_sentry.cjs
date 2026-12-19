@@ -29,7 +29,7 @@ async function verify() {
         }
         if (url.hostname === 'o1.ingest.sentry.io') {
           if (request.method() === 'POST') events.push(request.postData());
-          return route.fulfill({json:{}, headers:{'Access-Control-Allow-Origin':'*'}});
+          return route.fulfill({status:events.length === 4 ? 503 : 200, json:{}, headers:{'Access-Control-Allow-Origin':'*'}});
         }
         return route.abort();
       });
@@ -58,6 +58,28 @@ async function verify() {
         assert.ok(event.exception.values[0].stacktrace.frames.some(f =>
           f.filename === '/browser-audio/test.mjs' && f.lineno));
         assert.ok(!event.user && !event.request);
+      }
+      assert.equal(await page.locator('#btn-problem').evaluate(el => el.style.display !== 'none'), mode === 'enabled');
+      if (mode === 'enabled') {
+        await page.evaluate(() => document.getElementById('btn-problem').click());
+        const input = page.locator('#problem-dialog textarea');
+        await input.fill('   ');
+        await page.click('#problem-dialog [type=submit]');
+        assert.equal(events.length, 3);
+        await input.fill('Test audio issue');
+        await page.click('#problem-dialog [type=submit]');
+        const status = page.locator('#problem-dialog [role=status]');
+        await status.filter({hasText:'Delivery unconfirmed'}).waitFor({timeout:4000});
+        assert.equal(await input.inputValue(), 'Test audio issue');
+        await page.click('#problem-dialog [type=submit]');
+        await status.filter({hasText:'Report sent'}).waitFor({timeout:4000});
+        assert.equal(await input.inputValue(), '');
+        assert.equal(events.length, 5);
+        assert.doesNotMatch(events[3], /secret-name|privateToken|breadcrumbs/);
+        const feedback = JSON.parse(events[3].split('\n')[2]);
+        assert.equal(feedback.contexts.feedback.message, 'Test audio issue');
+        assert.equal(feedback.release, 'mantice@abcdef123');
+        assert.match(await page.textContent('#problem-dialog [role=status]'), /Report sent/);
       }
       await page.close();
       console.log(mode, events.length);

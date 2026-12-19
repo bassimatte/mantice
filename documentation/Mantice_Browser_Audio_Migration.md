@@ -688,3 +688,14 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 4. The SDK is capped at 12 reports per page load. No replay or tracing is enabled. Browser requests go directly to Sentry. For the offline integration test, download https://browser.sentry-cdn.com/9.47.0/bundle.min.js to /tmp/mantice-sdk.js and run `node test_sentry.cjs /tmp/mantice-sdk.js` against the local dev API on port 8913. Chromium verifies bundle integrity and intercepts all event uploads.
 
 Production activation requires a separate change to the branch guard and approval.
+
+### Dev problem reporting
+Plan to create a browser project in matteo-bassi, verify the dev service configuration, then add an explicit feedback action in the information panel. Test delivery and privacy separately from automatic errors.
+
+Sentry created the JavaScript project with an active public DSN. Railway confirms dev source, an existing GITHUB_BRANCH key and no pending patch. Apply only the DSN to mantice-dev and check the guarded version endpoint before testing.
+
+Railway accepted the dev-only DSN and started deployment d14098a6. Implement a Settings dialog with bounded text, explicit consent, delivery acknowledgement and retry. Keep it hidden when the SDK is disabled. Mirror the HTML and extend intercepted Chromium checks.
+
+The guarded endpoint returned the DSN at 63d6375. Chromium with the candidate HTML and live dev configuration produced MANTICE-1 (automatic) and MANTICE-2 (manual), confirmed through Sentry. Intercepted Chromium verified all three automatic paths, feedback, whitespace rejection and DNT/GPC/off behavior. 19 Python checks passed via unittest. Next simulate a rejected feedback request and verify retry preserves text before pushing dev and checking the deployed UI.
+
+Chromium retained the report on HTTP 503 and cleared it only after successful retry. Both HTML files match. Push this verified change to dev only. Confirm the new Railway SHA, open Settings and submit a test with intercepted transport on the deployed UI to avoid duplicate Sentry issues.
