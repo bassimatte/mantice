@@ -159,8 +159,8 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
     slot.voice?.stop();
     slot.output.disconnect();
   }
-  function failed(slot) {
-    if (active(slot) && (slot === pending || slot === current)) callbacks.failed();
+  function failed(slot, error) {
+    if (active(slot) && (slot === pending || slot === current)) callbacks.failed(error);
   }
   function ready(slot) {
     if (!active(slot) || pending !== slot) return;
@@ -202,7 +202,7 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
       slot.timer = setTimeout(() => failed(slot), 2000);
     } catch (error) {
       if (active(slot)) console.warn("Browser Audio update failed", error);
-      failed(slot);
+      failed(slot, error);
     }
   }
   return {

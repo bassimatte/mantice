@@ -2862,6 +2862,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
       <div class="docs-panel" id="tab-privacy">
         <h3>Privacy</h3>
         <div class="philosophy-section">
+          <p>When enabled on the development site, Sentry receives error categories, code locations, app version, browser information and broad playback settings. It receives no audio, preset names, form contents or session recordings. Do Not Track and Global Privacy Control disable these reports.</p>
           <p>The public MANTICE website uses <a href="https://umami.is/" target="_blank" rel="noopener" style="color:var(--accent)">Umami</a> for anonymous, aggregate usage statistics. Umami does not use cookies, fingerprint visitors, or track people across websites.</p>
           <p>MANTICE records only predefined actions and coarse categories: for example starting audio, reaching listening milestones, loading a preset category, completing or failing a major workflow, opening the gallery, first using a major feature, or completing a render. Performance and failure data is bucketed; exact timings and error messages are not sent. MANTICE does not send preset names, creator names, sound parameters, imported filenames, search text, audio, samples, wavetables, or free-form user content.</p>
           <p>Analytics runs only on the official <code>bassimatte.github.io</code> website. Local browser and Python installations, repository forks, and preview deployments are not tracked. URL query strings and fragments are excluded, and browser Do Not Track preferences are respected.</p>
@@ -3432,6 +3433,90 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
 </div>
 
 <script>
+// Keep startup errors until the service confirms that reporting is enabled.
+const errorMonitor = (() => {
+  const pending = [], actions = [];
+  let send, count = 0;
+  const disabled = navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true;
+  function report(kind, error) {
+    try {
+      if (disabled || error?.name === 'AbortError' || count >= 12) return;
+      count++;
+      const tags = {workflow:kind, recent:actions.join(',')};
+      try {
+        const layers = currentParams?.layers || [];
+        tags.source = ['official','community','local','gallery','generator','mutation','journey']
+          .includes(currentAnalyticsSource) ? currentAnalyticsSource : 'unknown';
+        tags.synthesis = ['fm','subtractive','wavetable','granular']
+          .filter(type => layers.some(l => l.type === type)).join(',');
+        tags.automation = autoActiveCount() ? 'on' : 'off';
+        tags.effects = ['reverb','binaural','earth','air'].filter(key => currentParams?.[key]?.enabled)
+          .concat(['shimmer','flanger'].filter(key => currentParams?.[key]?.wet > 0),
+            ['phaser_wet','distortion_drive','chorus_mix','flanger_wet']
+              .filter(key => layers.some(l => l[key] > 0))).join(',');
+        tags.rate = String(browserSession?.context.sampleRate || streamingCtx?.sampleRate || 0);
+      } catch {} // Startup may precede editor initialization.
+      const event = [error instanceof Error ? error : new Error(kind), tags];
+      if (send) send(...event);
+      else pending.push(event);
+    } catch {} // Reporting must never interrupt the editor.
+  }
+  function start({sha, sentryDsn}) {
+    if (disabled || !sentryDsn || !/^[a-f0-9]{7,40}$/.test(sha)) {
+      pending.length = 0;
+      count = 12;
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://browser.sentry-cdn.com/9.47.0/bundle.min.js';
+    script.integrity = 'sha384-0wH56fOWHBximqW80LEwo5bN/pA5ORjtmBBi3BvuMBWD5i/yjlZw1jG7F7xf7DWh';
+    script.crossOrigin = 'anonymous';
+    script.referrerPolicy = 'no-referrer';
+    script.onload = () => {
+      try {
+        const sdk = window.Sentry;
+        sdk.init({
+          dsn:sentryDsn, environment:'dev', release:'mantice@' + sha,
+          defaultIntegrations:false, sendDefaultPii:false, sendClientReports:false,
+          transportOptions:{fetchOptions:{referrerPolicy:'no-referrer', credentials:'omit'}},
+          beforeSend(event) {
+            const exception = event.exception?.values?.[0];
+            if (!exception) return null;
+            // Rebuild frames to exclude query strings, local files and function arguments.
+            const frames = [];
+            for (const f of exception.stacktrace?.frames || []) {
+              if (!f.filename) continue;
+              let url;
+              try { url = new URL(f.filename, location.origin); } catch { continue; }
+              if (url.origin !== location.origin ||
+                  !/^\/(?:index\.html|browser-audio\/[a-z-]+\.mjs)?$/.test(url.pathname)) continue;
+              frames.push({filename:url.pathname, lineno:f.lineno, colno:f.colno, in_app:true});
+            }
+            const type = /^(Type|Range|Syntax|Reference|URI|Eval)?Error$/.test(exception.type)
+              ? exception.type : 'Error';
+            return {event_id:event.event_id, timestamp:event.timestamp, platform:'javascript',
+              release:event.release, environment:'dev', tags:event.tags,
+              exception:{values:[{type, value:event.tags.workflow, stacktrace:{frames}}]}};
+          },
+        });
+        send = (error, tags) => sdk.captureException(error, {tags});
+        for (const event of pending.splice(0)) send(...event);
+      } catch { pending.length = 0; }
+    };
+    script.onerror = () => { pending.length = 0; count = 12; };
+    document.head.appendChild(script);
+  }
+  window.addEventListener('error', e => report('uncaught', e.error));
+  window.addEventListener('unhandledrejection', e => report('rejection', e.reason));
+  return {start, report, action(name) {
+    if (!disabled && Object.hasOwn(MANTICE_ANALYTICS_SCHEMA, name)) {
+      actions.push(name);
+      if (actions.length > 4) actions.shift();
+    }
+  }};
+})();
+</script>
+<script>
 // ── Zoom ────────────────────────────────────────────────────────────────────
 (function initZoom() {
   const STEPS = [75, 80, 90, 100, 110, 125, 150, 175, 200];
@@ -3749,6 +3834,7 @@ function initAnalytics() {
 }
 
 function trackUsage(eventName, properties = {}) {
+  errorMonitor.action(eventName);
   if (!analyticsIsConfigured()) return false;
   const schema = MANTICE_ANALYTICS_SCHEMA[eventName];
   if (!schema) return false;
@@ -7977,8 +8063,9 @@ async function doBrowserPreview(preset, requestedSeed) {
   registerPlaybackRequested('stream');
   let session;
 
-  function failPlayback() {
+  function failPlayback(error) {
     if (session && browserSession !== session) return;
+    errorMonitor.report('playback', error);
     registerPlaybackFailed('stream', 'unsupported');
     browserPlaybackError('Playback unavailable. Check your connection or try a different preset.');
   }
@@ -8041,7 +8128,7 @@ async function doBrowserPreview(preset, requestedSeed) {
     startAurora();
   } catch (error) {
     if (browserSession === session || !session) console.warn('Browser Audio startup failed:', error);
-    failPlayback();
+    failPlayback(error);
   }
 }
 
@@ -8133,6 +8220,7 @@ async function doRender() {
         return;
       }
       trackUsage('workflow_failed', {workflow:'render', reason:'unsupported'});
+      errorMonitor.report('export', error);
       setStatus('Export failed: ' + error.message);
     } finally {
       browserRender = null;
@@ -11086,7 +11174,9 @@ function init() {
   initParamSliderUX();
 
   // Show only a version reported by the running service.
-  api('/api/version').then(({sha}) => {
+  api('/api/version').then(version => {
+    errorMonitor.start(version);
+    const {sha} = version;
     const link = $('app-version-link');
     if (!link || !/^[0-9a-f]{7,40}$/i.test(sha)) return;
     link.textContent = sha.slice(0, 7);
@@ -11792,6 +11882,7 @@ async function playBrowserJourney(payload) {
   } catch (error) {
     if (controller.signal.aborted) return;
     registerPlaybackFailed('stream', 'unsupported');
+    errorMonitor.report('journey-playback', error);
     browserPlaybackError('Journey stopped: ' + error.message);
   }
 }
@@ -11827,6 +11918,7 @@ async function doJourneyRender() {
     addSupportUnits(totalS / 60);
     setStatus('Browser journey rendered! ✓');
   } catch (error) {
+    if (!controller.signal.aborted) errorMonitor.report('journey-export', error);
     setStatus(controller.signal.aborted ? 'Journey export cancelled' : 'Journey export failed: ' + error.message);
   } finally {
     browserRender = null;

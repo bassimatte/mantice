@@ -669,3 +669,22 @@ Develop and validate browser-side synthesis in parallel with the production Mant
 
 - Result 8. Pushed 362ef98 to dev and main. Both mantice-dev and mantice deployments succeeded, and the served version endpoint reports 362ef98.
 - Next step. Run fixed-seed journey comparisons against the Python reference for the nine newly supported controls, documenting any intentional DSP differences before changing the production default again.
+
+### Browser error monitoring on dev
+
+- Plan 1. Start at 0b2d041. Gate Sentry on the dev branch and a valid public browser DSN. Load the integrity-pinned SDK only when enabled. Report uncaught errors and handled playback and export failures with bounded diagnostic context, no raw messages or preset data. Verify the actual envelope against an intercepted endpoint and check disabled behavior before pushing only dev.
+- Result 1. Integrated the browser SDK via the version response and added a privacy notice to both web copies. Session replay, tracing and automatic breadcrumbs are disabled. The workspace has no project DSN.
+- Plan 2. Run Chromium against a local dev server with a dummy public key, intercept all external requests, verify event contents, privacy opt-out and cancellation, and test the branch guard.
+- Result 2. The real SDK generated two intercepted envelopes for an uncaught error and a rejected promise. Disabled and GPC sessions loaded no SDK and emitted no events. All 138 existing Python tests passed.
+- Plan 3. Check source locations, DNT, handled failures and the server branch guard. Forward original playback exceptions when available and add fixed effect labels. Document activation and rollout.
+- Result 3. 139 Python tests passed. Chromium intercepted three real SDK envelopes with release, workflow and source line. A served script fixture verified query removal. No SDK requests occurred with DNT, GPC or missing configuration. Cancellation emitted no event. No live Sentry account was used.
+- Plan 4. Publish to dev only and check deployment status, version and served monitoring code. Activation requires a public project DSN.
+
+#### Enable Sentry on mantice-dev
+
+1. In Sentry, create a browser JavaScript project for Mantice. Enable server-side IP address scrubbing. Copy the public DSN under Project Settings → Client Keys (DSN).
+2. Set `MANTICE_SENTRY_DSN` on Railway service `mantice-dev` with `GITHUB_BRANCH=dev`. Deploy the variable change. Never supply an auth token or a secret key. The public DSN is exposed via `/api/version`.
+3. On the dev site with DNT and GPC off, reload and run `setTimeout(() => { throw new Error('Mantice verification') }, 0)` in DevTools. Check Issues for an uncaught error tagged dev with the deployed release. Raw messages are deliberately discarded. Remove the variable and redeploy to disable reporting.
+4. The SDK is capped at 12 reports per page load. No replay or tracing is enabled. Browser requests go directly to Sentry. For the offline integration test, download https://browser.sentry-cdn.com/9.47.0/bundle.min.js to /tmp/mantice-sdk.js and run `node test_sentry.cjs /tmp/mantice-sdk.js` against the local dev API on port 8913. Chromium verifies bundle integrity and intercepts all event uploads.
+
+Production activation requires a separate change to the branch guard and approval.

@@ -918,10 +918,13 @@ async def get_version():
             ).strip()
         except Exception:
             sha = "unknown"
-    return JSONResponse({
-        "sha": sha,
-        "repo": "https://github.com/bassimatte/mantice",
-    })
+    version = {"sha": sha, "repo": "https://github.com/bassimatte/mantice"}
+    # Only a public Sentry SaaS browser key may reach the client.
+    dsn = os.environ.get("MANTICE_SENTRY_DSN", "").strip()
+    if GITHUB_BRANCH == "dev" and re.fullmatch(
+            r"https://[a-f0-9]{32}@o[0-9]+\.ingest(?:\.[a-z0-9-]+)?\.sentry\.io/[0-9]+", dsn):
+        version["sentryDsn"] = dsn
+    return JSONResponse(version)
 
 
 @app.get("/api/meters")
