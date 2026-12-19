@@ -699,3 +699,7 @@ Railway accepted the dev-only DSN and started deployment d14098a6. Implement a S
 The guarded endpoint returned the DSN at 63d6375. Chromium with the candidate HTML and live dev configuration produced MANTICE-1 (automatic) and MANTICE-2 (manual), confirmed through Sentry. Intercepted Chromium verified all three automatic paths, feedback, whitespace rejection and DNT/GPC/off behavior. 19 Python checks passed via unittest. Next simulate a rejected feedback request and verify retry preserves text before pushing dev and checking the deployed UI.
 
 Chromium retained the report on HTTP 503 and cleared it only after successful retry. Both HTML files match. Push this verified change to dev only. Confirm the new Railway SHA, open Settings and submit a test with intercepted transport on the deployed UI to avoid duplicate Sentry issues.
+
+Deployment result — Railway d6de10dd succeeded on mantice-dev at 2832e9c. Chromium loaded that release and clicked Settings → Report a Problem. Intercepted delivery showed confirmation. The preceding live receipt checks used the candidate HTML against 63d6375. Next review the development reports before considering any production change.
+
+Main promotion — user requested a commit and push. Verify the two Sentry commits against live main 0b2d041, preserve the dev-only guard and fast-forward main with the deployment record. Production data collection remains a separate activation step.
