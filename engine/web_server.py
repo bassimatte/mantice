@@ -425,7 +425,7 @@ def _find_all_presets() -> list[dict]:
         manifest = _fetch_shared_manifest()
 
         gh_req = urllib.request.Request(
-            f"{_GH_API_BASE}/shared",
+            f"{_GH_API_BASE}/shared?{urllib.parse.urlencode({'ref': GITHUB_BRANCH})}",
             headers=_gh_headers(auth=bool(GITHUB_TOKEN))
         )
         with urllib.request.urlopen(gh_req, timeout=6) as resp:
@@ -1676,7 +1676,7 @@ async def get_gallery_manifest():
         available_ids = None
         try:
             req = urllib.request.Request(
-                f"{_GH_API_BASE}/shared",
+                f"{_GH_API_BASE}/shared?{urllib.parse.urlencode({'ref': GITHUB_BRANCH})}",
                 headers=_gh_headers(auth=bool(GITHUB_TOKEN)),
             )
             with urllib.request.urlopen(req, timeout=6) as response:
