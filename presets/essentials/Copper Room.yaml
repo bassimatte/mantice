@@ -1,0 +1,44 @@
+meta:
+  name: Copper Room
+  slug: copper-room
+  category: essentials
+  mood: [metallic, intimate, spacious]
+  description: A close metallic drone that opens into plate reverb and an octave shimmer as Distance increases.
+  tags: [drone, metallic, shimmer]
+global:
+  duration_seconds: 60
+  sample_rate: 44100
+  bit_depth: 16-bit
+saturation: 0.075
+reverb:
+  enabled: true
+  space: plate
+  mix: 0.10
+  decay_trim: 0.7
+shimmer:
+  wet: 0.03
+  pitch_semitones: 12
+  feedback: 0.33
+earth: {enabled: false}
+air: {enabled: false}
+layers:
+- name: Copper Body
+  enabled: true
+  type: fm
+  synthesis: {root: 146.8324, voices: 2, ratios: [1.0, 2.0]}
+  fm: {ratios: [1.417, 2.73], index: 0.94}
+  harmonics: 2
+  harmonic_decay: 0.5
+  noise_amount: 0
+  dynamics: {amp_min: 0.04, amp_max: 0.055, drift: 0.008}
+  spatial_motion: {quadrant: center, speed: 0.01, trajectory_x: none, trajectory_y: none}
+- name: Metal Edge
+  enabled: true
+  type: fm
+  synthesis: {root: 293.6648, voices: 2, ratios: [1.0, 1.5]}
+  fm: {ratios: [2.414], index: 0.57}
+  harmonics: 2
+  harmonic_decay: 0.36
+  noise_amount: 0
+  dynamics: {amp_min: 0.009, amp_max: 0.019, drift: 0.018, volume_db: -5}
+  spatial_motion: {quadrant: center, speed: 0.023, trajectory_x: drift, trajectory_y: none}

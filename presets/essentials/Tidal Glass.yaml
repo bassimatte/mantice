@@ -1,0 +1,46 @@
+meta:
+  name: Tidal Glass
+  slug: tidal-glass
+  category: essentials
+  mood: [cool, suspended, spacious]
+  description: Bowed glass drifts over a quiet D. Turn up Motion to hear the grains spread and move.
+  tags: [drone, granular, glass]
+global:
+  duration_seconds: 60
+  sample_rate: 44100
+  bit_depth: 16-bit
+saturation: 0.045
+reverb:
+  enabled: true
+  space: hall
+  mix: 0.25
+  decay_trim: 0.75
+earth: {enabled: false}
+air: {enabled: false}
+layers:
+- name: Still Water
+  enabled: true
+  type: fm
+  synthesis: {root: 146.8324, voices: 1, ratios: [1.0]}
+  fm: {ratios: [1.0], index: 0.02}
+  harmonics: 1
+  noise_amount: 0
+  dynamics: {amp_min: 0.044, amp_max: 0.052, drift: 0.003}
+  spatial_motion: {quadrant: center, speed: 0.01, trajectory_x: none, trajectory_y: none}
+- name: Bowed Glass Grains
+  enabled: true
+  type: granular
+  source: bowed_glass.ogg
+  grain_size: 260
+  density: 12
+  pitch_spread: 0.10
+  position: 0.48
+  scatter: 0.24
+  position_mode: random
+  position_chaos: 0.18
+  pitch_mode: resample
+  pitch_semitones: 0
+  envelope: hann
+  stereo_width: 0.65
+  dynamics: {amp_min: 0.018, amp_max: 0.038, drift: 0.006}
+  spatial_motion: {quadrant: center, speed: 0.025, trajectory_x: drift, trajectory_y: none}

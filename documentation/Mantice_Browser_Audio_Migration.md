@@ -781,3 +781,11 @@ The local share-only relay published the named smoke-test YAML and JSON to GitHu
 Fixed the manifest merge to read the configured branch and reread it on a concurrent-write conflict. The API now distinguishes a saved YAML from browser-link and gallery-index failures. Nine publishing and naming checks passed. Applied the fixed manifest helper to the existing smoke-test entry and verified it on GitHub dev. Plan to push the fix on dev and verify the resulting Pages artifact and the live gallery lookup. Creating a separate Free workspace and configuring its private GitHub write credential remain account setup steps.
 
 The private Pages gallery found the repaired test entry directly from GitHub dev. The live Railway gallery still excluded it after the first fix because its shared directory listing also omitted ref=dev. Plan to apply the branch reference to both directory readers and verify the live read without another publish.
+
+### Browser preset collection and Night Crossing
+
+Plan to add four factory presets built around D using the existing subtractive, FM, and granular engines. Expose one focused control per preset through the existing editor and add a fixed three-scene Night Crossing Journey. Verify default and edited playback, WAV export, the Journey sequence, and the static Pages build on dev.
+
+Added Slow Beating Study, Harmonic Lantern, Tidal Glass, and Copper Room to Essentials. Each exposes a single gesture in the editor. Night Crossing uses exact factory preset paths and loads all three scenes before replacing the current Journey. Python normalization loaded all four files with the intended layer types. Next, build the Pages artifact and use Chromium to test the controls, the audio output, and the Journey with no Railway audio requests.
+
+Chromium verified audible signal from every preset, gesture undo, and distinct fixed-seed 22,050 Hz stereo WAVs at the minimum and maximum of each control. Night Crossing started in browser playback and exported 81 seconds at 48 kHz stereo. The WAV contained signal in all three scenes and both crossfades. The collection and the broader Pages checks made no Railway requests for synthesis or export. Nine Python unit tests, eight browser DSP tests, and the static Pages regression suite passed. Next, push the verified changes to dev and check the Pages build and mantice-dev deployment SHA.
