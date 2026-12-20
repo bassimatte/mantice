@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import asyncio
 import hashlib
 import json
@@ -13,6 +14,8 @@ import subprocess
 import sys
 import tempfile
 from urllib.parse import urlparse
+from urllib.request import urlopen
+from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -36,6 +39,45 @@ def write_json(path: Path, value) -> None:
 def copy_file(source: Path, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, destination)
+
+
+def bundle_preset_runtime(out: Path) -> None:
+    data = out / "data"
+    root = data / "pyodide"
+    root.mkdir()
+    manifest = json.loads((ROOT / "scripts/pyodide-files.json").read_text(encoding="utf-8"))
+    version = manifest["version"]
+
+    def download(item):
+        name, digest = item
+        with urlopen(f"https://cdn.jsdelivr.net/pyodide/v{version}/full/{name}", timeout=60) as response:
+            content = response.read()
+        if hashlib.sha256(content).hexdigest() != digest:
+            raise ValueError(f"Unexpected digest for {name}")
+        (root / name).write_bytes(content)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(download, manifest["files"].items()))
+    modules = ("__init__", "config", "generator", "massive_generator", "master_processing",
+               "pages_preset_runtime", "preset_client", "preset_loader", "vowel_formants")
+    license_url = f"https://raw.githubusercontent.com/pyodide/pyodide/{version}/LICENSE"
+    with urlopen(license_url, timeout=60) as response:
+        license_bytes = response.read()
+    if hashlib.sha256(license_bytes).hexdigest() != manifest["license_sha256"]:
+        raise ValueError("Unexpected Pyodide license digest")
+    (root / "LICENSE").write_bytes(license_bytes)
+    (root / "SOURCE.txt").write_text(f"https://github.com/pyodide/pyodide/tree/{version}\n", encoding="utf-8")
+    with ZipFile(data / "preset-runtime.zip", "w", ZIP_DEFLATED) as bundle:
+        for name in modules:
+            path = ROOT / "engine" / f"{name}.py"
+            bundle.write(path, path.relative_to(ROOT))
+        for path in (ROOT / "presets/experimental").glob("Massive *.yaml"):
+            bundle.write(path, path.relative_to(ROOT))
+        bundle.writestr("samples/pitch_cache.json", json.dumps(server._pitch_cache))
+        for asset in (out / "samples").rglob("*"):
+            if asset.is_file():
+                # Python only needs file existence. Web Audio fetches the actual audio data.
+                bundle.writestr(asset.relative_to(out).as_posix(), b"")
 
 
 def build(out: Path, share_origin: str) -> None:
@@ -140,6 +182,7 @@ def build(out: Path, share_origin: str) -> None:
             server._SAMPLES_DIR = samples_root
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     write_json(data / "version.json", {"sha": sha, "repo": "https://github.com/bassimatte/mantice", "liveMasterDrive": "4x"})
+    bundle_preset_runtime(out)
     print(f"Built {len(catalog) - len(gallery)} official and {len(gallery)} shared presets in {out}")
 
 

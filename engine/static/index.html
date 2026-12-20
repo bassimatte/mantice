@@ -3786,6 +3786,7 @@ const pagesStorageKey = pagesBase ? 'mantice.pages.presets:' + new URL(pagesBase
 let pagesSavedPresets = [];
 if (pagesBase) window.MANTICE_STATIC_BASE = pagesBase;
 let resolvePagesRoute;
+let pagesOperations;
 const MANTICE_API_BASE = pagesBuild ? '' : window.MANTICE_API_BASE || (
   (location.hostname.includes('github.io') || location.hostname.includes('githubusercontent.com'))
     ? 'https://mantice-production.up.railway.app'
@@ -4185,6 +4186,11 @@ function pagesUrl(path) {
 }
 
 async function api(path, opts = {}) {
+  if (pagesBuild && opts.method === 'POST') {
+    pagesOperations ??= import('./browser-audio/pages-preset-client.mjs');
+    const {isPresetOperation, requestPreset} = await pagesOperations;
+    if (isPresetOperation(path, opts.method)) return requestPreset(path, opts.body);
+  }
   if (pagesBuild && path.startsWith('/api/preset/load?')) {
     const requested = new URL(path, pagesBase).searchParams.get('path');
     const saved = pagesSavedPresets.find(entry => entry.path === requested);
@@ -4195,6 +4201,10 @@ async function api(path, opts = {}) {
   }
   try {
     const res = await fetch(apiUrl(path), opts);
+    if (pagesBuild && res.status === 404 && path.startsWith('/api/load-shared?')) {
+      const {readFreshShared} = await import('./browser-audio/pages-shared.mjs');
+      return readFreshShared(new URL(path, pagesBase).searchParams.get('id'));
+    }
     if (path.includes('render') || path.includes('preview-audio')) return res;
     try { return await res.json(); }
     catch (e) { return { ok: false, error: `HTTP ${res.status}: ${res.statusText}` }; }
@@ -5975,12 +5985,16 @@ function showLayerParams(layer) {
     fetch(apiUrl('/api/samples')).then(r => r.json()).then(data => {
       const sel = $('lp-source');
       if (!sel) return;
-      sel.innerHTML = (data.samples || []).map(s => {
-        const file = s.file || s;
-        const label = s.label || file;
-        const selected = file === (layer.source || 'singing_bowl.ogg') ? 'selected' : '';
-        return `<option value="${file}" ${selected}>${label}</option>`;
-      }).join('');
+      const activeSource = layer.source || 'singing_bowl.ogg';
+      const options = (data.samples || []).map(sample => {
+        const file = sample.file || sample;
+        return new Option(sample.label || file, file, false, file === activeSource);
+      });
+      if (pagesBuild && activeSource.startsWith('freesound_cache/browser-') &&
+          !options.some(option=>option.value===activeSource)) {
+        options.push(new Option('Saved Freesound preview', activeSource, false, true));
+      }
+      sel.replaceChildren(...options);
       updateGranularScope();
     }).catch(() => {});
     const sourceSel = $('lp-source');
@@ -6033,25 +6047,45 @@ function showLayerParams(layer) {
       });
     }
 
+    if (pagesBuild && fsPanel) {
+      const label = document.createElement('label');
+      label.textContent = 'Freesound API token for this session ';
+      const credential = document.createElement('input');
+      credential.type = 'password';
+      credential.autocomplete = 'off';
+      credential.addEventListener('change', async () => {
+        const {setFreesoundToken} = await import('./browser-audio/pages-freesound.mjs');
+        setFreesoundToken(credential.value);
+      });
+      label.append(credential);
+      fsPanel.prepend(label);
+    }
+
     async function runFreesoundSearch() {
       const q = fsQueryEl?.value?.trim();
       if (!q) return;
       fsStatus.textContent = 'Searching…';
       fsResults.innerHTML = '';
       try {
-        const res = await fetch(apiUrl(`/api/freesound/search?q=${encodeURIComponent(q)}&page_size=10`));
-        if (!res.ok) { fsStatus.textContent = `Server error ${res.status}`; return; }
-        const data = await res.json();
+        let data;
+        if (pagesBuild) {
+          const {searchFreesound} = await import('./browser-audio/pages-freesound.mjs');
+          data = await searchFreesound(q);
+        } else {
+          const res = await fetch(apiUrl(`/api/freesound/search?q=${encodeURIComponent(q)}&page_size=10`));
+          if (!res.ok) { fsStatus.textContent = `Server error ${res.status}`; return; }
+          data = await res.json();
+        }
         if (!data.ok) { fsStatus.textContent = `Error: ${data.error || 'unknown'}`; return; }
         if (!data.results?.length) { fsStatus.textContent = 'No CC0 results.'; return; }
         fsStatus.textContent = `${data.results.length} results (CC0):`;
         fsResults.innerHTML = data.results.map(r => `
-          <div data-fs-id="${r.id}" style="display:flex; align-items:center; gap:4px; padding:2px 4px; background:var(--bg); border-radius:3px; font-size:9px; color:var(--text-lcd);">
-            <button class="fs-preview-btn" data-url="${r.preview_url}" style="background:transparent; border:1px solid var(--border); color:var(--accent); padding:2px 5px; font-size:10px; cursor:pointer; border-radius:2px; flex-shrink:0;" title="Preview">▶</button>
-            <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${r.name} by ${r.username}">${r.name}</span>
+          <div data-fs-id="${escapeGalleryText(r.id)}" style="display:flex; align-items:center; gap:4px; padding:2px 4px; background:var(--bg); border-radius:3px; font-size:9px; color:var(--text-lcd);">
+            <button class="fs-preview-btn" data-url="${escapeGalleryText(r.preview_url)}" style="background:transparent; border:1px solid var(--border); color:var(--accent); padding:2px 5px; font-size:10px; cursor:pointer; border-radius:2px; flex-shrink:0;" title="Preview">▶</button>
+            <span style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeGalleryText(r.name)} by ${escapeGalleryText(r.username)}">${escapeGalleryText(r.name)}</span>
             <a href="https://freesound.org/sounds/${r.id}/" target="_blank" rel="noopener" style="color:var(--muted); flex-shrink:0; text-decoration:none;" title="Open on Freesound">🔗</a>
             <span style="color:var(--muted); flex-shrink:0;">${r.duration}s</span>
-            <button class="fs-use-btn" data-id="${r.id}" data-url="${r.preview_url}" data-name="${r.name.replace(/"/g,'')}" data-user="${r.username}" style="background:var(--accent); border:none; color:var(--ink-on-color); padding:2px 6px; font-size:10px; cursor:pointer; border-radius:2px; font-weight:bold;" title="Use in layer">✓</button>
+            <button class="fs-use-btn" data-id="${escapeGalleryText(r.id)}" data-url="${escapeGalleryText(r.preview_url)}" data-name="${escapeGalleryText(r.name)}" data-user="${escapeGalleryText(r.username)}" style="background:var(--accent); border:none; color:var(--ink-on-color); padding:2px 6px; font-size:10px; cursor:pointer; border-radius:2px; font-weight:bold;" title="Use in layer">✓</button>
           </div>`).join('');
 
         // Preview buttons
@@ -6073,13 +6107,19 @@ function showLayerParams(layer) {
             btn.textContent = '⏳';
             btn.disabled = true;
             try {
-              const cacheRes = await fetch(apiUrl('/api/freesound/cache'), {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({ id: btn.dataset.id, preview_url: btn.dataset.url,
-                                       name: btn.dataset.name, username: btn.dataset.user })
-              });
-              const cacheData = await cacheRes.json();
+              let cacheData;
+              if (pagesBuild) {
+                const {cacheFreesound} = await import('./browser-audio/pages-freesound.mjs');
+                cacheData = await cacheFreesound({id:btn.dataset.id,preview_url:btn.dataset.url,name:btn.dataset.name});
+              } else {
+                const cacheRes = await fetch(apiUrl('/api/freesound/cache'), {
+                  method: 'POST',
+                  headers: {'Content-Type': 'application/json'},
+                  body: JSON.stringify({ id: btn.dataset.id, preview_url: btn.dataset.url,
+                                         name: btn.dataset.name, username: btn.dataset.user })
+                });
+                cacheData = await cacheRes.json();
+              }
               if (!cacheData.ok) { btn.textContent = '✗'; return; }
               const newFile = cacheData.filename;
               const newLabel = cacheData.label || `FS: ${btn.dataset.name}`;
@@ -6124,8 +6164,14 @@ function showLayerParams(layer) {
       fsStatus.textContent = `Loading sound #${soundId}…`;
       if (fsUrlLoadBtn) { fsUrlLoadBtn.textContent = '⏳'; fsUrlLoadBtn.disabled = true; }
       try {
-        const res = await fetch(apiUrl(`/api/freesound/load_by_id?id=${soundId}`));
-        const data = await res.json();
+        let data;
+        if (pagesBuild) {
+          const {loadFreesound} = await import('./browser-audio/pages-freesound.mjs');
+          data = await loadFreesound(soundId);
+        } else {
+          const res = await fetch(apiUrl(`/api/freesound/load_by_id?id=${soundId}`));
+          data = await res.json();
+        }
         if (!data.ok) { fsStatus.textContent = `Error: ${data.error || 'unknown'}`; return; }
         const sel3 = $('lp-source');
         if (sel3) {
@@ -6366,18 +6412,24 @@ function showLayerParams(layer) {
       status.textContent = 'Importing…';
       let failureReason = 'network';
       try {
-        const safeName = file.name.replace(/[^A-Za-z0-9_.-]/g, '_');
-        const response = await fetch(apiUrl('/api/wavetables/import'), {
-          method: 'POST', headers: { 'Content-Type': 'audio/wav', 'X-Filename': safeName }, body: file,
-        });
-        failureReason = 'decode';
-        const responseText = await response.text();
-        let data = {};
-        try { data = responseText ? JSON.parse(responseText) : {}; } catch (_) {}
-        if (!response.ok || !data.ok) {
-          failureReason = response.status >= 500 || response.status === 404 ? 'server' : 'unsupported';
-          if (response.status === 404) throw new Error('Import API unavailable — restart the local Mantice server');
-          throw new Error(data.error || data.detail || responseText || `Import failed (HTTP ${response.status})`);
+        let data;
+        if (pagesBuild) {
+          const {importLocalTable} = await import('./browser-audio/pages-local-wavetable.mjs');
+          data = await importLocalTable(file);
+        } else {
+          const safeName = file.name.replace(/[^A-Za-z0-9_.-]/g, '_');
+          const response = await fetch(apiUrl('/api/wavetables/import'), {
+            method: 'POST', headers: { 'Content-Type': 'audio/wav', 'X-Filename': safeName }, body: file,
+          });
+          failureReason = 'decode';
+          const responseText = await response.text();
+          data = {};
+          try { data = responseText ? JSON.parse(responseText) : {}; } catch (_) {}
+          if (!response.ok || !data.ok) {
+            failureReason = response.status >= 500 || response.status === 404 ? 'server' : 'unsupported';
+            if (response.status === 404) throw new Error('Import API unavailable — restart the local Mantice server');
+            throw new Error(data.error || data.detail || responseText || `Import failed (HTTP ${response.status})`);
+          }
         }
         pushUndo();
         const target = currentParams.layers[activeLayerIdx];
@@ -7179,13 +7231,20 @@ const _waveformCache = new Map(); // source filename → Float32Array (downsampl
 async function _loadWaveform(source) {
   if (_waveformCache.has(source)) return _waveformCache.get(source);
   try {
-    const url = apiUrl('/samples/' + source.split('/').map(encodeURIComponent).join('/'));
-    const resp = await fetch(url);
-    if (!resp.ok) return null;
-    const buf = await resp.arrayBuffer();
-    const actx = new (window.AudioContext || window.webkitAudioContext)();
-    const decoded = await actx.decodeAudioData(buf);
-    actx.close();
+    let buf;
+    if (pagesBuild && source.startsWith('freesound_cache/browser-')) {
+      const {readFreesoundSample} = await import('./browser-audio/pages-freesound.mjs');
+      const sample = await readFreesoundSample(source);
+      if (!sample) return null;
+      buf = await sample.arrayBuffer();
+    } else {
+      const url = apiUrl('/samples/' + source.split('/').map(encodeURIComponent).join('/'));
+      const resp = await fetch(url);
+      if (!resp.ok) return null;
+      buf = await resp.arrayBuffer();
+    }
+    const decoder = new OfflineAudioContext(1,1,44100);
+    const decoded = await decoder.decodeAudioData(buf);
     // Downsample to 512 points for drawing
     const raw = decoded.getChannelData(0);
     const pts = 512;
@@ -7333,6 +7392,12 @@ let _wavetableScopeAnimation = 0;
 async function _loadWavetableScope(source, frameSize) {
   const key = `${source}:${frameSize}`;
   if (_wavetableScopeCache.has(key)) return _wavetableScopeCache.get(key);
+  if (pagesBuild && source.startsWith('wavetables/local/')) {
+    const {localTableScope} = await import('./browser-audio/pages-local-wavetable.mjs');
+    const data = await localTableScope(source, frameSize);
+    _wavetableScopeCache.set(key, data);
+    return data;
+  }
   const url = apiUrl(`/api/wavetables/inspect?source=${encodeURIComponent(source)}&frame_size=${frameSize}&points=128`);
   const response = await fetch(url);
   const data = await response.json();
@@ -8911,6 +8976,10 @@ async function doSharePreset() {
 
   // Modified or generated preset → upload as new shared preset
   const params = collectParams();
+  if (pagesBuild && params.layers.some(layer => layer.type === 'granular' && layer.source?.startsWith('freesound_cache/browser-'))) {
+    setStatus('Choose a bundled sample before publishing a preset with browser-only Freesound audio.');
+    return;
+  }
   const nameSuggestion = await api('/api/share-name-suggestion?name=' + encodeURIComponent(params.name || ''));
   let sharedPresetName = prompt(
     nameSuggestion?.collision
@@ -8951,12 +9020,22 @@ async function doSharePreset() {
   let shareFailureReason = 'network';
   try {
     const parentId = currentSharedId || null;
+    const browserWavetables = {};
+    if (pagesBuild) {
+      const sources = [...new Set(params.layers.filter(layer=>layer.type==='wavetable' &&
+        layer.wavetable_source?.startsWith('wavetables/local/')).map(layer=>layer.wavetable_source))];
+      if (sources.length > 4) throw Error('Share up to four private wavetables at once.');
+      if (sources.length) {
+        const {encodeSharedTable} = await import('./browser-audio/pages-local-wavetable.mjs');
+        for (const source of sources) browserWavetables[source] = await encodeSharedTable(source);
+      }
+    }
     let data;
     while (true) {
       data = await api('/api/share', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ params, name: sharedPresetName, author: username, parent_id: parentId })
+        body: JSON.stringify({ params, name: sharedPresetName, author: username, parent_id: parentId, browser_wavetables: browserWavetables })
       });
       if (data?.code !== 'duplicate_name') break;
       const replacement = prompt(
@@ -8980,6 +9059,10 @@ async function doSharePreset() {
       return; 
     }
     currentSharedId = data.id;
+    if (pagesBuild) {
+      const {forgetManifest} = await import('./browser-audio/pages-shared.mjs');
+      forgetManifest();
+    }
     savedParamsSnapshot = JSON.stringify(collectParams()); // now "clean" relative to this share
     // Immediately inject into allPresets so it appears in Community sidebar without reload
     // Use the preset name from the manifest, not derived from ID
@@ -9423,11 +9506,18 @@ async function openGallery() {
   $('files-dropdown').classList.remove('open');
   trackUsage('gallery_opened', { sort: gallerySort });
   
-  // Fetch once, but retain optimistic shares that GitHub may not expose yet.
-  if (!galleryLoaded) {
+  // A Pages snapshot is available even when GitHub is down.
+  if (!galleryLoaded || pagesBuild) {
     try {
       const data = await api('/api/gallery');
       if (data.ok && Array.isArray(data.presets)) {
+        if (pagesBuild) {
+          const {freshGallery} = await import('./browser-audio/pages-shared.mjs');
+          const latest = await freshGallery();
+          const byId = new Map(data.presets.map(entry => [entry.id, entry]));
+          for (const entry of latest) byId.set(entry.id, {...byId.get(entry.id), ...entry});
+          data.presets = [...byId.values()];
+        }
         const remoteIds = new Set(data.presets.map(preset => preset.id));
         const optimistic = galleryPresets.filter(preset => !remoteIds.has(preset.id));
         const localById = new Map(galleryPresets.map(preset => [preset.id, preset]));
@@ -9592,13 +9682,20 @@ async function doExportPreset() {
   if (!currentParams) { setStatus('No preset loaded'); return; }
   setStatus('Exporting...');
   try {
-    const res = await fetch(apiUrl('/api/export-preset'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ params: currentParams }),
-    });
-    if (!res.ok) { setStatus('Export failed'); return; }
-    const blob = await res.blob();
+    const options = {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ params: pagesBuild ? collectParams() : currentParams }),
+    };
+    let blob;
+    if (pagesBuild) {
+      const data = await api('/api/export-preset', options);
+      if (!data.ok) throw Error(data.error);
+      blob = new Blob([data.yaml], {type:'application/x-yaml'});
+    } else {
+      const res = await fetch(apiUrl('/api/export-preset'), options);
+      if (!res.ok) throw Error('Could not export preset');
+      blob = await res.blob();
+    }
     const name = currentParams.name || 'preset';
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -9637,19 +9734,23 @@ async function doSavePreset() {
   });
 }
 
-function savePagesPreset(name, path) {
+async function savePagesPreset(name, path) {
+  const original = currentParams;
   const values = collectParams();
   const plan = browserPreset?.live && browserVoicePlan(values, browserPreset, true);
-  if (!plan?.config) {
+  const compiled = plan?.config || await browserCustomConfig(values);
+  if (currentParams !== original) return false;
+  if (!compiled) {
     setStatus('This edit needs browser configuration support before it can be saved here.');
     return false;
   }
   const id = path ? path.split('/').at(-1) : crypto.randomUUID();
   const savedPath = 'local-presets/' + id;
   values.name = name;
-  plan.config.preset.meta.name = name;
+  const savedConfig = structuredClone(compiled);
+  savedConfig.preset.meta.name = name;
   const entry = {localId:id, path:savedPath, name, source:'local', category:'local', tags:[],
-    params:values, browser_live:plan.config};
+    params:values, browser_live:savedConfig};
   const next = [...pagesSavedPresets.filter(saved => saved.path !== savedPath), entry];
   try {
     localStorage.setItem(pagesStorageKey, JSON.stringify(next));
@@ -9735,7 +9836,7 @@ function doSaveAs() {
     const category = overlay.querySelector('#saveas-category').value;
     if (!name) { setStatus('Name required'); return; }
     if (pagesBuild) {
-      if (savePagesPreset(name)) overlay.remove();
+      if (await savePagesPreset(name)) overlay.remove();
       return;
     }
 

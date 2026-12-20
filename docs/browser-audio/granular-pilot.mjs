@@ -69,9 +69,18 @@ export async function decodeGrainSamples(snapshot, baseUrl) {
   return Promise.all(layers.map(async layer => {
     const url = assetUrl("/samples/" + layer.source, baseUrl);
     return cachedSample("grain:" + url.href, async () => {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`Could not load ${url.pathname} (HTTP ${response.status})`);
-      const audio = await decoder.decodeAudioData(await response.arrayBuffer());
+      let bytes;
+      if (globalThis.MANTICE_STATIC_BASE && layer.source.startsWith("freesound_cache/browser-")) {
+        const {readFreesoundSample} = await import("./pages-freesound.mjs");
+        const sample = await readFreesoundSample(layer.source);
+        if (!sample) throw new Error("Load the original Freesound sample in this browser.");
+        bytes = await sample.arrayBuffer();
+      } else {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Could not load ${url.pathname} (HTTP ${response.status})`);
+        bytes = await response.arrayBuffer();
+      }
+      const audio = await decoder.decodeAudioData(bytes);
       const left = audio.getChannelData(0);
       const right = audio.numberOfChannels === 1 ? left : audio.getChannelData(1);
       const mono = left.map((sample, index) => (sample + right[index]) / 2);

@@ -110,6 +110,12 @@ export async function decodePilotWavetables(snapshot, baseUrl) {
   const decoder = new OfflineAudioContext(1, 1, 44100);
   const layers = snapshot.synthesis_constructor.preset.layers.filter(layer => layer.type === "wavetable");
   return Promise.all(layers.map(async layer => {
+    if (globalThis.MANTICE_STATIC_BASE && layer.wavetable_source.startsWith("wavetables/local/")) {
+      const {readLocalTable} = await import("./pages-local-wavetable.mjs");
+      const table = await readLocalTable(layer.wavetable_source);
+      if (!table) throw new Error("Import the original wavetable in this browser.");
+      return table.samples;
+    }
     const url = assetUrl("/samples/" + layer.wavetable_source, baseUrl);
     return cachedSample("table:" + url.href, async () => {
       const response = await fetch(url);
