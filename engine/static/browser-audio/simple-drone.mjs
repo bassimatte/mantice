@@ -474,17 +474,17 @@ function createEnvironment(preset, seed, rate) {
   };
 }
 
-export function createCatalogEngine(snapshot, initial, rate) {
+export function createCatalogEngine(snapshot, initial, rate, masterDrive) {
   const { preset, seed } = snapshot.synthesis_constructor;
   const layers = initial.layers.map((layer, i) => ({
     ...layer, catalog: true, duration: preset.duration, live: true,
     random: createGrainRandom((seed + i) >>> 0),
     formants: layer.formants?.map(bank => retuneSections(bank, initial.sampleRate, rate)),
   }));
-  return createPilotEngine(preset, { ...initial, layers }, rate);
+  return createPilotEngine(preset, { ...initial, layers }, rate, true, masterDrive);
 }
 
-function createPilotEngine(preset, initial, rate, enableTone = true) {
+function createPilotEngine(preset, initial, rate, enableTone = true, masterDrive) {
   const standardRate = rate === initial.sampleRate;
   const layers = preset.layers.map((cfg, i) => {
     const layer = initial.layers[i];
@@ -572,7 +572,9 @@ function createPilotEngine(preset, initial, rate, enableTone = true) {
         }
         mix.fill(0);
         for (let k = 0; k < layers.length; k++) layers[k].render(frame, frame / rate, mix, peaks, k);
-        if (drive) {
+        if (masterDrive) {
+          masterDrive(mix, drive, norm);
+        } else if (drive) {
           mix[0] = Math.tanh(mix[0] * drive) / norm;
           mix[1] = Math.tanh(mix[1] * drive) / norm;
         }

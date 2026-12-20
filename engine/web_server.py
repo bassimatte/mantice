@@ -919,6 +919,8 @@ async def get_version():
         except Exception:
             sha = "unknown"
     version = {"sha": sha, "repo": "https://github.com/bassimatte/mantice"}
+    if GITHUB_BRANCH == "dev":
+        version["liveMasterDrive"] = "4x"
     # Only a public Sentry SaaS browser key may reach the client.
     dsn = os.environ.get("MANTICE_SENTRY_DSN", "").strip()
     if GITHUB_BRANCH == "dev" and re.fullmatch(
@@ -1506,6 +1508,8 @@ async def load_preset_endpoint(path: str):
         browser_preset = _browser_audio_preset_id(path, params)
         if browser_preset:
             result["browser_audio"] = browser_preset
+            if GITHUB_BRANCH == "dev":
+                result["browser_audio_seed"] = _browser_audio_snapshot(browser_preset)["synthesis_constructor"]["seed"]
         # Pilots retain their fixed snapshot until a synthesis edit needs the catalog engine.
         try:
             result["browser_live"] = _browser_live_config(path, params)

@@ -4468,7 +4468,7 @@ async function loadPreset(path, el, analyticsOptions = {}) {
   markClean();
   const base = collectParams();
   browserPreset = data.browser_audio || data.browser_live ? {
-    id: data.browser_audio, live: data.browser_live, path, params: currentParams, base,
+    id: data.browser_audio, referenceSeed: data.browser_audio_seed, live: data.browser_live, path, params: currentParams, base,
     exportSignature: browserExportSignature(base),
   } : { path, params: currentParams, base, custom: true };
   undoStack.length = 0;
@@ -7842,6 +7842,7 @@ let streamingCtx = null;
 let isStreaming = false;
 let currentSeed = 42;
 let browserPreset = null;
+let appVersion;
 let browserSession = null;
 let browserCustomSeed = false;
 // Share only metadata between auditions and the editor. Never retain decoded audio here.
@@ -7902,7 +7903,7 @@ const browserEditChoices = {
   filter_type: ['off', 'lp', 'hp', 'bp', 'comb'], filter_lfo_shape: ['sine', 'triangle', 'square'],
 };
 
-function browserVoicePlan(params, selected = browserPreset, forExport = false) {
+function browserVoicePlan(params, selected = browserPreset, forExport = false, oversampledDrive = false) {
   const { base, live, id } = selected;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const inRange = (v, [min, max, integer]) => Number.isFinite(v) && v >= min && v <= max && (!integer || Number.isInteger(v));
@@ -7987,6 +7988,10 @@ function browserVoicePlan(params, selected = browserPreset, forExport = false) {
   // Keep the calibrated pilot and its in-place filter ramps for simple tone edits.
   if (!forExport && id && changes.every(([, field]) => typeof field === 'string' && field.startsWith('filter_')) &&
       mix.every(c => ['off', 'lp', 'hp'].includes(c.filter_type))) {
+    const preset = config?.preset;
+    if (oversampledDrive && (preset?.saturation > 0 || preset?.automation?.saturation?.enabled)) {
+      return { key: '[]', config, mix, referenceSeed: selected.referenceSeed };
+    }
     return { key: '[]', config: null, mix };
   }
   return { key: JSON.stringify(changes), config, mix };
@@ -7994,7 +7999,7 @@ function browserVoicePlan(params, selected = browserPreset, forExport = false) {
 
 function currentBrowserPlan(params) {
   if (!browserPreset || browserPreset.params !== currentParams || browserPreset.path !== currentPresetPath) return null;
-  return browserVoicePlan(params);
+  return browserVoicePlan(params, browserPreset, false, browserSession?.oversampledDrive);
 }
 
 function eligibleBrowserPreset(params = collectParams()) {
@@ -8156,9 +8161,10 @@ async function doBrowserPreview(preset, requestedSeed) {
         : 'Browser Audio paused — press Play to resume');
     };
     context.addEventListener('statechange', showState);
-    const [module, , config] = await Promise.all([
+    const [module, , config, version] = await Promise.all([
       import('./browser-audio/playback.mjs'), context.resume(),
       preset.custom && !preset.live ? browserCustomConfig(preset.base) : preset.live,
+      appVersion,
     ]);
     if (!active()) return;
     if (preset.custom) {
@@ -8166,12 +8172,14 @@ async function doBrowserPreview(preset, requestedSeed) {
       preset.live = config;
     }
 
+    session.oversampledDrive = version?.liveMasterDrive === "4x";
     const initialPlan = currentBrowserPlan(collectParams());
     function started() {
       if (!active() || session.started) return;
       currentSeed = session.voice.seed;
       preset.playedSeed = currentSeed;
-      preset.playedReference = requestedSeed === undefined && !initialPlan?.config;
+      preset.playedReference = requestedSeed === undefined &&
+        (!initialPlan?.config || Number.isInteger(initialPlan.referenceSeed));
       session.started = true;
       clearTimeout(session.timer);
       setLiveIndicator(false);
@@ -8189,7 +8197,7 @@ async function doBrowserPreview(preset, requestedSeed) {
     }
     session.voice = module.createEditableVoice(context, preset.id, analyser, {
       active, failed: failPlayback, started, meters, crossfade: () => Number($('live-xfade').value),
-    }, requestedSeed);
+    }, requestedSeed ?? initialPlan?.referenceSeed, {oversampledDrive: session.oversampledDrive});
     session.voice.update(initialPlan);
     if (!active()) return;
 
@@ -9052,8 +9060,8 @@ async function startBrowserAudition(session, params, seed, duration) {
   if (!context.audioWorklet) return false;
   const active = () => galleryAudition === session;
   try {
-    const [module, config] = await Promise.all([
-      import('./browser-audio/playback.mjs'), browserCustomConfig(params),
+    const [module, config, version] = await Promise.all([
+      import('./browser-audio/playback.mjs'), browserCustomConfig(params), appVersion,
     ]);
     if (!active() || !config) return false;
     const output = context.createGain();
@@ -9079,7 +9087,8 @@ async function startBrowserAudition(session, params, seed, duration) {
         output.gain.linearRampToValueAtTime(0, end);
         resolve(true);
       };
-      const voice = module.createEditableVoice(context, null, output, { active, started, failed }, seed);
+      const voice = module.createEditableVoice(context, null, output, { active, started, failed }, seed,
+        {oversampledDrive: version?.liveMasterDrive === "4x"});
       session.cancel = () => { voice.stop(); resolve(false); };
       voice.update({ key: 'audition', config, mix: browserLayerMix(params) });
     });
@@ -11243,7 +11252,8 @@ function init() {
   initParamSliderUX();
 
   // Show only a version reported by the running service.
-  api('/api/version').then(version => {
+  appVersion = api('/api/version', {signal: AbortSignal.timeout?.(4000)});
+  appVersion.then(version => {
     errorMonitor.start(version);
     const {sha} = version;
     const link = $('app-version-link');
