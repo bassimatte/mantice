@@ -58,3 +58,17 @@ class ManifestBranchTests(unittest.TestCase):
         self.assertEqual(payload["branch"],"dev")
         self.assertEqual(json.loads(base64.b64decode(payload["content"])),
                          {"before":"Existing","other":"Concurrent","new":{"name":"Test"}})
+
+    def test_gallery_lists_files_from_target_branch(self):
+        import asyncio
+        import io
+        import json
+
+        listed = [{"name":"test-dev.yaml"}]
+        with patch.object(web_server,"GITHUB_BRANCH","dev"), \
+                patch.object(web_server,"_fetch_shared_manifest",return_value={"test-dev":{"name":"Dev test"}}), \
+                patch.object(web_server.urllib.request,"urlopen",return_value=io.BytesIO(json.dumps(listed).encode())) as request:
+            response = asyncio.run(web_server.get_gallery_manifest())
+
+        self.assertTrue(request.call_args.args[0].full_url.endswith("/shared?ref=dev"))
+        self.assertEqual(json.loads(response.body)["presets"][0]["id"],"test-dev")
