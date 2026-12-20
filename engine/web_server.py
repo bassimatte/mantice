@@ -823,8 +823,8 @@ app.add_middleware(
 
 # Load pitch detection cache at startup, then scan new files in background
 _load_pitch_cache()
-import threading as _threading
-_threading.Thread(target=_background_pitch_scan, daemon=True).start()
+if os.environ.get("MANTICE_PAGES_BUILD") != "1":
+    threading.Thread(target=_background_pitch_scan, daemon=True).start()
 
 
 _BROWSER_AUDIO_REFERENCE = _ROOT / "documentation" / "browser_audio_reference"

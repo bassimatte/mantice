@@ -3780,14 +3780,20 @@ function initParamSliderUX() {
 // Set MANTICE_API_BASE to point to remote backend (e.g. "https://mantice-production.up.railway.app")
 // When null/empty, uses same origin (local mode)
 // Auto-detect GitHub Pages and point to production backend
-const MANTICE_API_BASE = window.MANTICE_API_BASE || (
+const pagesBuild = window.MANTICE_PAGES;
+const pagesBase = pagesBuild ? new URL('./', location.href).href : null;
+const pagesStorageKey = pagesBase ? 'mantice.pages.presets:' + new URL(pagesBase).pathname : null;
+let pagesSavedPresets = [];
+if (pagesBase) window.MANTICE_STATIC_BASE = pagesBase;
+let resolvePagesRoute;
+const MANTICE_API_BASE = pagesBuild ? '' : window.MANTICE_API_BASE || (
   (location.hostname.includes('github.io') || location.hostname.includes('githubusercontent.com'))
     ? 'https://mantice-production.up.railway.app'
     : ''
 );
 // Static hosting keeps workers on the page origin and data on the API origin.
 window.MANTICE_API_BASE = MANTICE_API_BASE;
-const IS_LOCAL_WEB_INTERFACE = !MANTICE_API_BASE &&
+const IS_LOCAL_WEB_INTERFACE = !pagesBuild && !MANTICE_API_BASE &&
   ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
 
 // ── Privacy-safe product analytics ─────────────────────────────────────────
@@ -4170,10 +4176,23 @@ function analyticsApiFailureReason(data) {
 }
 
 function apiUrl(path) {
+  if (pagesBuild) return pagesUrl(path)?.href || new URL('data/not-available', pagesBase).href;
   return MANTICE_API_BASE ? `${MANTICE_API_BASE}${path}` : path;
 }
 
+function pagesUrl(path) {
+  return resolvePagesRoute?.(path, pagesBase, pagesBuild.shareOrigin);
+}
+
 async function api(path, opts = {}) {
+  if (pagesBuild && path.startsWith('/api/preset/load?')) {
+    const requested = new URL(path, pagesBase).searchParams.get('path');
+    const saved = pagesSavedPresets.find(entry => entry.path === requested);
+    if (saved) return {ok:true, params:structuredClone(saved.params), browser_live:structuredClone(saved.browser_live), saved:true};
+  }
+  if (pagesBuild && !pagesUrl(path)) {
+    return {ok:false, error:'This action is unavailable in the dev Pages preview.'};
+  }
   try {
     const res = await fetch(apiUrl(path), opts);
     if (path.includes('render') || path.includes('preview-audio')) return res;
@@ -4196,14 +4215,22 @@ let backendOffline = false;   // true when backend is unreachable (GitHub Pages 
 async function loadPresetList() {
   const result = await api('/api/presets');
   allPresets = Array.isArray(result) ? result : [];
+  if (pagesBuild) {
+    try {
+      const entries = JSON.parse(localStorage.getItem(pagesStorageKey) || '[]');
+      pagesSavedPresets = Array.isArray(entries) ? entries : [];
+    } catch { pagesSavedPresets = []; }
+    localPresets = pagesSavedPresets;
+    allPresets.push(...pagesSavedPresets);
+  }
   backendOffline = !Array.isArray(result);
   
   // Render presets immediately with paths/IDs, don't wait for manifest
   buildTagFilter();
   renderPresetList();
   
-  // Apply manifest names to community presets (non-blocking, updates in background)
-  (async () => {
+  // The static catalog already includes the names from the build branch.
+  if (!pagesBuild) (async () => {
     try {
       const manifestUrl = 'https://raw.githubusercontent.com/bassimatte/mantice/main/shared/manifest.json';
       const mRes = await fetch(manifestUrl);
@@ -4241,7 +4268,7 @@ async function loadPresetList() {
         const displayName = (!data.params.name || genericNames.includes(data.params.name))
           ? id.replace(/_\d{8}_[a-f0-9]+$/, '').replace(/_/g, ' ')
           : data.params.name;
-        sharedPresetEntry = { name: displayName, params: data.params };
+        sharedPresetEntry = { name: displayName, params: data.params, live: data.browser_live };
         currentSharedId = id;
         currentParams = data.params;
         currentPresetPath = null;
@@ -4249,6 +4276,9 @@ async function loadPresetList() {
         renderPresetList();
         applyParamsToUI(currentParams);
         markClean();
+        if (data.browser_live) {
+          browserPreset = {params:currentParams, path:null, live:data.browser_live, base:collectParams()};
+        }
         currentAnalyticsSource = 'community';
         trackUsage('preset_loaded', { source: 'community', category: 'community' });
         setStatus('🔗 Shared preset loaded: ' + displayName);
@@ -4293,7 +4323,7 @@ function buildTagFilter() {
   const sorted = [...allTags].sort();
   const container = $('tag-filter');
   container.innerHTML = `<button class="tag-btn ${!activeTagFilter ? 'active' : ''}" data-tag="">ALL</button>` +
-    sorted.map(t => `<button class="tag-btn ${activeTagFilter === t ? 'active' : ''}" data-tag="${t}">${t}</button>`).join('');
+    sorted.map(t => `<button class="tag-btn ${activeTagFilter === t ? 'active' : ''}" data-tag="${escapeGalleryText(t)}">${escapeGalleryText(t)}</button>`).join('');
   container.querySelectorAll('.tag-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       activeTagFilter = btn.dataset.tag || null;
@@ -4332,8 +4362,8 @@ function renderPresetList() {
     const groups = groupByCategory(list);
     const inner = Object.entries(groups).map(([cat, items]) => `
       <details class="preset-category" open>
-        <summary>${cat}</summary>
-        ${items.map(p => `<div class="preset-item" data-path="${p.path}" title="${(p.tags||[]).join(', ')}">${p.name}</div>`).join('')}
+        <summary>${escapeGalleryText(cat)}</summary>
+        ${items.map(p => `<div class="preset-item" data-path="${escapeGalleryText(p.path)}" title="${escapeGalleryText((p.tags||[]).join(', '))}">${escapeGalleryText(p.name)}</div>`).join('')}
       </details>`).join('');
     return `<details class="preset-source-section" open>
       <summary class="preset-source-header">Official</summary>${inner}
@@ -4346,13 +4376,13 @@ function renderPresetList() {
 
     // Ephemeral shared-link entry always goes in Online
     const ephemeralHtml = sharedPresetEntry
-      ? `<div class="preset-item preset-item-shared active" id="shared-entry-item">🔗 ${sharedPresetEntry.name}</div>`
+      ? `<div class="preset-item preset-item-shared active" id="shared-entry-item">🔗 ${escapeGalleryText(sharedPresetEntry.name)}</div>`
       : '';
     const onlineHtml = online.map(p =>
-      `<div class="preset-item" data-id="${p.id}" title="${p.name}">${p.name}</div>`
+      `<div class="preset-item" data-id="${escapeGalleryText(p.id)}" title="${escapeGalleryText(p.name)}">${escapeGalleryText(p.name)}</div>`
     ).join('');
     const localHtml = local.map(p =>
-      `<div class="preset-item" data-local-id="${p.localId}" title="${p.name}">📂 ${p.name}</div>`
+      `<div class="preset-item" data-local-id="${escapeGalleryText(p.localId)}" title="${escapeGalleryText(p.name)}">📂 ${escapeGalleryText(p.name)}</div>`
     ).join('');
 
     if (!ephemeralHtml && !onlineHtml && !localHtml) return '';
@@ -4400,6 +4430,9 @@ function renderPresetList() {
         
         applyParamsToUI(currentParams);
         markClean();
+        if (sharedPresetEntry.live) {
+          browserPreset = {params:currentParams, path:null, live:sharedPresetEntry.live, base:collectParams()};
+        }
         currentAnalyticsSource = 'community';
         trackUsage('preset_loaded', { source: 'community', category: 'community' });
         updateNowPlaying();
@@ -4423,6 +4456,7 @@ function renderPresetList() {
     el.addEventListener('click', () => {
       const entry = localPresets.find(p => p.localId === el.dataset.localId);
       if (!entry) return;
+      if (pagesBuild && entry.browser_live) return loadPreset(entry.path, el);
       document.querySelectorAll('.preset-item').forEach(e => e.classList.remove('active'));
       el.classList.add('active');
       currentParams = entry.params;
@@ -4474,10 +4508,10 @@ async function loadPreset(path, el, analyticsOptions = {}) {
   undoStack.length = 0;
   redoStack.length = 0;
   const presetEntry = allPresets.find(preset => preset.path === path);
-  currentAnalyticsSource = 'official';
+  currentAnalyticsSource = data.saved ? 'local' : 'official';
   if (analyticsOptions.track !== false) {
     trackUsage('preset_loaded', {
-      source: 'official',
+      source: currentAnalyticsSource,
       category: analyticsCategory(presetEntry?.category),
     });
   }
@@ -4510,6 +4544,9 @@ async function loadCommunityPreset(id, el) {
   markClean();
   undoStack.length = 0;
   redoStack.length = 0;
+  if (data.browser_live) {
+    browserPreset = {params:currentParams, path:null, live:data.browser_live, base:collectParams()};
+  }
   currentAnalyticsSource = 'community';
   trackUsage('preset_loaded', { source: 'community', category: 'community' });
   updateNowPlaying();
@@ -8857,7 +8894,7 @@ async function doSharePreset() {
   }
 
   // Unmodified official preset → direct #preset= link (no backend call, no copy)
-  if (currentPresetPath && isClean) {
+  if (currentPresetPath && isClean && !pagesSavedPresets.some(saved => saved.path === currentPresetPath)) {
     const shareUrl = window.location.origin + window.location.pathname + '#preset=' + encodeURIComponent(currentPresetPath);
     try {
       await navigator.clipboard.writeText(shareUrl);
@@ -9055,13 +9092,13 @@ async function stopGalleryAudition() {
   if (preset) setGalleryAuditionButtons(preset, 'idle');
 }
 
-async function startBrowserAudition(session, params, seed, duration) {
+async function startBrowserAudition(session, params, seed, duration, compiledConfig) {
   const { context } = session;
   if (!context.audioWorklet) return false;
   const active = () => galleryAudition === session;
   try {
     const [module, config, version] = await Promise.all([
-      import('./browser-audio/playback.mjs'), browserCustomConfig(params), appVersion,
+      import('./browser-audio/playback.mjs'), compiledConfig || browserCustomConfig(params), appVersion,
     ]);
     if (!active() || !config) return false;
     const output = context.createGain();
@@ -9109,12 +9146,13 @@ async function auditionGalleryPreset(preset) {
   setGalleryAuditionButtons(preset, 'loading');
   try {
     await context.resume();
-    const loadedParams = preset.params || (await api('/api/load-shared?id=' + encodeURIComponent(preset.id)))?.params;
+    const loaded = preset.params ? {params:preset.params} : await api('/api/load-shared?id=' + encodeURIComponent(preset.id));
+    const loadedParams = loaded?.params;
     if (!loadedParams) throw new Error('Preset unavailable');
     if (galleryAudition !== session) return;
     const seed = preset.previewSeed ?? galleryHash(preset.id) % 99999;
     let duration = preset.previewSeconds || 8;
-    const local = await startBrowserAudition(session, loadedParams, seed, duration);
+    const local = await startBrowserAudition(session, loadedParams, seed, duration, loaded.browser_live);
     if (galleryAudition !== session) return;
     if (!local) throw Error('Unsupported browser settings or audio unavailable.');
     const startedAt = context.currentTime;
@@ -9131,7 +9169,7 @@ async function auditionGalleryPreset(preset) {
     if (!preset.isCandidate) {
       preset.plays = Number(preset.plays || 0) + 1;
       syncGalleryPlayCounts(preset);
-      api('/api/gallery/play', {
+      if (!pagesBuild) api('/api/gallery/play', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: preset.id })
       }).then(data => { if (data?.ok) { preset.plays = data.plays; syncGalleryPlayCounts(preset); } }).catch(() => {});
     }
@@ -9599,6 +9637,41 @@ async function doSavePreset() {
   });
 }
 
+function savePagesPreset(name, path) {
+  const values = collectParams();
+  const plan = browserPreset?.live && browserVoicePlan(values, browserPreset, true);
+  if (!plan?.config) {
+    setStatus('This edit needs browser configuration support before it can be saved here.');
+    return false;
+  }
+  const id = path ? path.split('/').at(-1) : crypto.randomUUID();
+  const savedPath = 'local-presets/' + id;
+  values.name = name;
+  plan.config.preset.meta.name = name;
+  const entry = {localId:id, path:savedPath, name, source:'local', category:'local', tags:[],
+    params:values, browser_live:plan.config};
+  const next = [...pagesSavedPresets.filter(saved => saved.path !== savedPath), entry];
+  try {
+    localStorage.setItem(pagesStorageKey, JSON.stringify(next));
+  } catch {
+    setStatus('Could not save this preset. Browser storage may be full or unavailable.');
+    return false;
+  }
+  pagesSavedPresets = next;
+  localPresets = next;
+  allPresets = allPresets.filter(saved => saved.path !== savedPath).concat(entry);
+  currentPresetPath = savedPath;
+  currentSharedId = null;
+  currentParams.name = name;
+  currentAnalyticsSource = 'local';
+  browserPreset = {params:currentParams, path:savedPath, base:collectParams(), live:entry.browser_live};
+  markClean();
+  updateNowPlaying(name);
+  renderPresetList();
+  setStatus(`Saved in this browser: ${name}`);
+  return true;
+}
+
 async function _doSavePresetConfirmed() {
   setStatus('Saving...');
   try {
@@ -9634,7 +9707,7 @@ function doSaveAs() {
       <h3 style="margin:0 0 16px; color:var(--cyan);">Save As New Preset</h3>
       <label style="display:block; margin-bottom:12px;">
         <span style="color:var(--text-dim); font-size:12px;">Name</span>
-        <input type="text" id="saveas-name" value="${currentName}" 
+        <input type="text" id="saveas-name" value="${escapeGalleryText(currentName)}"
                style="width:100%; padding:6px 10px; background:var(--bg-dark); border:1px solid var(--border); color:var(--text); border-radius:4px; margin-top:4px;">
       </label>
       <label style="display:block; margin-bottom:16px;">
@@ -9661,6 +9734,10 @@ function doSaveAs() {
     const name = overlay.querySelector('#saveas-name').value.trim();
     const category = overlay.querySelector('#saveas-category').value;
     if (!name) { setStatus('Name required'); return; }
+    if (pagesBuild) {
+      if (savePagesPreset(name)) overlay.remove();
+      return;
+    }
 
     const slug = name.replace(/[^a-zA-Z0-9 \-_]/g, '').trim().replace(/\s+/g, ' ');
     const newPath = `presets/${category}/${slug}.yaml`;
@@ -12038,7 +12115,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     location.hostname.includes('up.railway.app') ||
     location.hostname.includes('railway.app');
   
-  if (MANTICE_API_BASE) {
+  if (pagesBuild) {
+    ({pagesRoute:resolvePagesRoute} = await import('./browser-audio/pages-routes.mjs'));
+    $('connection-overlay').classList.add('hidden');
+    $('connection-overlay').style.display = 'none';
+  } else if (MANTICE_API_BASE) {
     // Configured backend URL (remote backend, different origin) — do health check
     const ok = await checkBackendConnection();
     if (!ok) return;
