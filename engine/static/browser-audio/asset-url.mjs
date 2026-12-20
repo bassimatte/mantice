@@ -2,6 +2,8 @@
 export function assetUrl(path, base = import.meta.url) {
   const pageBase = globalThis.MANTICE_STATIC_BASE;
   if (pageBase) {
+    const shared = /^\/samples\/(shared\/wavetables\/[a-f0-9]{64}\.wav)$/.exec(path);
+    if (shared) return new URL(shared[1], "https://raw.githubusercontent.com/bassimatte/mantice/dev/");
     if (path.startsWith("/samples/")) return new URL("." + path, pageBase);
     const match = /^\/api\/browser-audio\/(impulse|preset)\/([a-z-]+)$/.exec(path);
     if (match) {
