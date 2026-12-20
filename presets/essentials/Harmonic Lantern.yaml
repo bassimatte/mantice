@@ -1,0 +1,40 @@
+meta:
+  name: Harmonic Lantern
+  slug: harmonic-lantern
+  category: essentials
+  mood: [warm, attentive, luminous]
+  description: A steady low D with FM overtones that come forward as the brightness rises.
+  tags: [drone, fm, harmonics]
+global:
+  duration_seconds: 60
+  sample_rate: 44100
+  bit_depth: 16-bit
+saturation: 0.06
+reverb:
+  enabled: true
+  space: hall
+  mix: 0.15
+  decay_trim: 0.65
+earth: {enabled: false}
+air: {enabled: false}
+layers:
+- name: Low Ember
+  enabled: true
+  type: fm
+  synthesis: {root: 73.4162, voices: 2, ratios: [1.0, 2.0]}
+  fm: {ratios: [1.0], index: 0.03}
+  harmonics: 2
+  harmonic_decay: 0.4
+  noise_amount: 0
+  dynamics: {amp_min: 0.04, amp_max: 0.051, drift: 0.006}
+  spatial_motion: {quadrant: center, speed: 0.01, trajectory_x: none, trajectory_y: none}
+- name: Lantern Overtones
+  enabled: true
+  type: fm
+  synthesis: {root: 146.8324, voices: 3, ratios: [2.0, 3.0, 4.0]}
+  fm: {ratios: [1.0, 2.0], index: 0.32}
+  harmonics: 2
+  harmonic_decay: 0.25
+  noise_amount: 0
+  dynamics: {amp_min: 0.015, amp_max: 0.028, drift: 0.012, volume_db: -4}
+  spatial_motion: {quadrant: center, speed: 0.018, trajectory_x: drift, trajectory_y: none}

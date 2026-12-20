@@ -1,0 +1,33 @@
+meta:
+  name: Slow Beating Study
+  slug: slow-beating-study
+  category: essentials
+  mood: [still, focused, warm]
+  description: Two soft triangle tones centered on D, close enough to make their own slow pulse.
+  tags: [drone, minimal, beating]
+global:
+  duration_seconds: 60
+  sample_rate: 44100
+  bit_depth: 16-bit
+saturation: 0.04
+reverb:
+  enabled: true
+  space: hall
+  mix: 0.05
+  decay_trim: 0.45
+earth: {enabled: false}
+air: {enabled: false}
+layers:
+- name: Detuned Pair
+  enabled: true
+  type: subtractive
+  synthesis: {root: 146.8324, voices: 1, ratios: [1.0]}
+  waveform: triangle
+  detune_cents: 2.4
+  sub_mix: 0
+  width: 0.15
+  filter_type: lp
+  filter_cutoff: 950
+  filter_resonance: 0.7
+  dynamics: {amp_min: 0.072, amp_max: 0.078, drift: 0.002}
+  spatial_motion: {quadrant: center, speed: 0.01, trajectory_x: none, trajectory_y: none}

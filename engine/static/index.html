@@ -428,6 +428,9 @@ aside h3 {
 }
 .preset-category summary::-webkit-details-marker { display: none; }
 .preset-category summary:hover { color: var(--accent); }
+.preset-collection { margin: 4px 8px 8px 20px; border-left: 1px solid var(--border); }
+.preset-collection h3 { margin: 0; padding: 4px 8px; font-size: 11px; }
+.preset-collection-link { display: block; padding: 4px 8px; color: var(--accent); font-size: 10px; }
 .preset-item {
   padding: 3px 12px 3px 20px;
   font-size: 10px;
@@ -734,6 +737,7 @@ main {
   padding-bottom: 5px;
   border-bottom: 1px solid var(--border);
 }
+#preset-gesture-hint { color: var(--text-dim); font-size: 11px; }
 
 /* Visualizer */
 .visualizer-container { position: relative; display: flex; gap: 4px; min-width: 0; }
@@ -3049,6 +3053,15 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
     </div>
   </div>
 
+  <div class="card" id="preset-gesture" hidden>
+    <div class="param-row">
+      <label id="preset-gesture-label" for="preset-gesture-slider"></label>
+      <input type="range" id="preset-gesture-slider" min="0" max="100" step="1" aria-describedby="preset-gesture-hint">
+      <output class="value" id="preset-gesture-value" for="preset-gesture-slider"></output>
+    </div>
+    <div id="preset-gesture-hint"></div>
+  </div>
+
   <!-- Layer Parameters -->
   <div class="card card-collapsible" id="layers-card">
     <h2 style="margin:0">Layers</h2>
@@ -3346,7 +3359,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
 
   <!-- Morphing (Preset Journey) -->
   <div class="card card-collapsible collapsed" id="journey-card">
-    <h2>Morphing <span id="journey-duration-badge" style="font-size:10px;color:var(--accent);font-weight:normal;margin-left:4px"></span></h2>
+    <h2 tabindex="-1">Morphing <span id="journey-duration-badge" style="font-size:10px;color:var(--accent);font-weight:normal;margin-left:4px"></span></h2>
     <div id="journey-body"></div>
   </div>
 
@@ -4369,12 +4382,23 @@ function renderPresetList() {
 
   function renderOfficialSection(list) {
     if (!list.length) return '';
-    const groups = groupByCategory(list);
-    const inner = Object.entries(groups).map(([cat, items]) => `
-      <details class="preset-category" open>
+    const renderItem = p => `<div class="preset-item" data-path="${escapeGalleryText(p.path)}" title="${escapeGalleryText((p.tags||[]).join(', '))}">${escapeGalleryText(p.name)}</div>`;
+    const inner = Object.entries(groupByCategory(list)).map(([cat, items]) => {
+      const studies = cat === 'essentials'
+        ? Object.keys(FACTORY_PRESET_GESTURES).map(name => items.find(p => isCollectionPreset(p.path, name))).filter(Boolean)
+        : [];
+      const collection = studies.length ? `
+        <section class="preset-collection" aria-labelledby="drone-studies-heading">
+          <h3 id="drone-studies-heading">Drone Studies</h3>
+          ${studies.map(renderItem).join('')}
+          <a class="preset-collection-link" id="drone-studies-journey" href="#journey-card">Open Night Crossing in Morphing</a>
+        </section>` : '';
+      return `<details class="preset-category" open>
         <summary>${escapeGalleryText(cat)}</summary>
-        ${items.map(p => `<div class="preset-item" data-path="${escapeGalleryText(p.path)}" title="${escapeGalleryText((p.tags||[]).join(', '))}">${escapeGalleryText(p.name)}</div>`).join('')}
-      </details>`).join('');
+        ${collection}
+        ${items.filter(p => !studies.includes(p)).map(renderItem).join('')}
+      </details>`;
+    }).join('');
     return `<details class="preset-source-section" open>
       <summary class="preset-source-header">Official</summary>${inner}
     </details>`;
@@ -4452,6 +4476,7 @@ function renderPresetList() {
   }
 
   // Official presets — load via API path
+  $('drone-studies-journey')?.addEventListener('click', openNightCrossing);
   container.querySelectorAll('.preset-item[data-path]').forEach(el => {
     el.addEventListener('click', () => loadPreset(el.dataset.path, el));
   });
@@ -4489,6 +4514,83 @@ function renderPresetList() {
 }
 
 // ── Load a preset ───────────────────────────────────────────────────────────
+const FACTORY_PRESET_GESTURES = {
+  'Slow Beating Study': {
+    label: 'Beating',
+    hint: 'Move from a still tone to a slow pulse.',
+    layer: 'Detuned Pair',
+    type: 'subtractive',
+    fields: [['detune_cents', 0, 12]],
+  },
+  'Harmonic Lantern': {
+    label: 'Brightness',
+    hint: 'Bring the FM overtones forward above the low drone.',
+    layer: 'Lantern Overtones',
+    type: 'fm',
+    fields: [['fm_index', 0.05, 1.4]],
+  },
+  'Tidal Glass': {
+    label: 'Motion',
+    hint: 'Move from a nearly frozen slice of bowed glass to a drifting cloud.',
+    layer: 'Bowed Glass Grains',
+    type: 'granular',
+    fields: [['position_chaos', 0, 0.6], ['scatter', 0.06, 0.66]],
+  },
+  'Copper Room': {
+    label: 'Distance',
+    hint: 'Open the dry metallic tone into plate reverb and octave shimmer.',
+  },
+};
+
+function isCollectionPreset(path, name) {
+  const file = 'presets/essentials/' + name + '.yaml';
+  return path === file || path?.endsWith('/' + file);
+}
+
+function renderPresetGesture(params) {
+  const gesture = Object.entries(FACTORY_PRESET_GESTURES)
+    .find(([name]) => isCollectionPreset(currentPresetPath, name))?.[1];
+  const layer = gesture?.layer && params.layers.find(l => l.name === gesture.layer && l.type === gesture.type);
+  const card = $('preset-gesture');
+  card.hidden = !gesture || (Boolean(gesture.layer) && !layer);
+  const slider = $('preset-gesture-slider');
+  slider.onchange = null;
+  if (card.hidden) return;
+
+  const [field, min, max] = layer ? gesture.fields[0] : ['wet', 0, 0.3];
+  const value = (layer || params.shimmer)[field];
+  slider.value = Math.round(100 * (value - min) / (max - min));
+  $('preset-gesture-label').textContent = gesture.label;
+  $('preset-gesture-hint').textContent = gesture.hint;
+  const displayValue = () => { $('preset-gesture-value').textContent = slider.value + '%'; };
+  slider.oninput = displayValue;
+  displayValue();
+
+  slider.onchange = () => {
+    const activeLayer = gesture.layer && currentParams.layers.find(l => l.name === gesture.layer && l.type === gesture.type);
+    if (gesture.layer && !activeLayer) {
+      renderPresetGesture(currentParams);
+      return;
+    }
+    pushUndo();
+    const fraction = Number(slider.value) / 100;
+    if (activeLayer) {
+      for (const [key, low, high] of gesture.fields) {
+        activeLayer[key] = Number((low + fraction * (high - low)).toFixed(3));
+      }
+      if (currentParams.layers[activeLayerIdx] === activeLayer) showLayerParams(activeLayer);
+    } else {
+      currentParams.reverb.mix = Math.round(1 + fraction * 10) / 20;
+      currentParams.shimmer.wet = Math.round(fraction * 30) / 100;
+      for (const [id, value] of [['reverb-mix', currentParams.reverb.mix], ['shimmer-wet', currentParams.shimmer.wet]]) {
+        $(id).value = value;
+        $(id + '-val').textContent = value.toFixed(2);
+      }
+    }
+    markDirty();
+  };
+}
+
 async function loadPreset(path, el, analyticsOptions = {}) {
   document.querySelectorAll('.preset-item').forEach(e => e.classList.remove('active'));
   if (el) el.classList.add('active');
@@ -4699,6 +4801,7 @@ function applyParamsToUI(p) {
   // Layers
   buildLayerTabs(p.layers);
   renderAutomationCard();
+  renderPresetGesture(p);
 }
 
 // ── Layer tabs ──────────────────────────────────────────────────────────────
@@ -10704,7 +10807,62 @@ const MORPH_TEMPLATES = [
     holdMin: 4, morphMin: 1, loop: 'pingpong',
     presets: ['shimmer','bright','crystal','high','sky','glitter','spark'],
   },
+  {
+    name: 'Night Crossing',
+    desc: 'A slow pulse gives way to bowed glass, then to a widening metallic tail. All three scenes share a D pitch center.',
+    loop: 'none',
+    scenes: [
+      {name: 'Slow Beating Study', hold: 18, morph: 9},
+      {name: 'Tidal Glass', hold: 18, morph: 12},
+      {name: 'Copper Room', hold: 24, morph: 0},
+    ],
+  },
 ];
+
+async function applyCollectionJourney(tpl) {
+  const journey = currentJourney;
+  const previousSteps = journey.steps;
+  if (previousSteps.length && !confirm('Replace the current Journey with ' + tpl.name + '?')) return;
+  try {
+    const steps = await Promise.all(tpl.scenes.map(async scene => {
+      const preset = allPresets.find(p => isCollectionPreset(p.path, scene.name));
+      if (!preset) throw new Error(scene.name + ' is missing from the preset library.');
+      const data = await api('/api/preset/load?path=' + encodeURIComponent(preset.path));
+      if (!data?.ok || !data.params) throw new Error('Could not load ' + scene.name + '.');
+      return {
+        presetPath: preset.path,
+        presetName: preset.name,
+        holdMin: scene.hold / 60,
+        morphMin: scene.morph / 60,
+        presetParams: data.params,
+      };
+    }));
+    if (journey !== currentJourney || previousSteps !== journey.steps) return;
+    trackFeatureUsed('morphing');
+    stopAudio();
+    currentJourney = {steps, loop: tpl.loop};
+    _currentMorphingStep = -1;
+    _autoCtx = null;
+    renderJourneyCard();
+    renderAutomationCard();
+    setStatus(tpl.name + ' is ready to preview');
+    return true;
+  } catch (error) {
+    setStatus(error.message);
+  }
+}
+
+async function openNightCrossing(event) {
+  event.preventDefault();
+  const template = MORPH_TEMPLATES.find(tpl => tpl.name === 'Night Crossing');
+  if (!await applyCollectionJourney(template)) return;
+  document.querySelector('aside')?.classList.remove('sidebar-open');
+  $('sidebar-backdrop')?.classList.remove('open');
+  const card = $('journey-card');
+  card.classList.remove('collapsed');
+  card.querySelector('h2').focus({preventScroll: true});
+  card.scrollIntoView({block: 'start'});
+}
 
 /**
  * Apply a morphing template: populate steps from preset keywords + set timing/loop.
@@ -10712,6 +10870,7 @@ const MORPH_TEMPLATES = [
  * If fewer than 2 matches, applies timing to existing steps without replacing them.
  */
 async function applyMorphTemplate(tpl) {
+  if (tpl.scenes) return applyCollectionJourney(tpl);
   trackFeatureUsed('morphing');
   // Stop any playing audio first
   stopAudio();
@@ -11871,7 +12030,7 @@ function renderJourneyCard() {
     const btn = document.createElement('button');
     btn.className = 'auto-quickset-btn';
     btn.textContent = tpl.name;
-    btn.title = tpl.desc + '\nSuggests: ' + tpl.presets.slice(0,4).join(', ');
+    btn.title = tpl.scenes ? tpl.desc : tpl.desc + '\nSuggests: ' + tpl.presets.slice(0,4).join(', ');
     btn.onclick = () => applyMorphTemplate(tpl);
     mqsRow.appendChild(btn);
   }
@@ -11981,7 +12140,7 @@ function renderJourneyCard() {
 
     const holdIn = document.createElement('input');
     holdIn.type = 'number'; holdIn.className = 'journey-dur-input';
-    holdIn.min = 0; holdIn.max = 180; holdIn.step = 1;
+    holdIn.min = 0; holdIn.max = 180; holdIn.step = 0.05;
     holdIn.value = step.holdMin ?? 10;
     holdIn.title = 'Hold duration in minutes';
     holdIn.oninput = () => { currentJourney.steps[i].holdMin = holdIn.value; _updateJourneyBadge(); };
@@ -11998,7 +12157,7 @@ function renderJourneyCard() {
 
     const morphIn = document.createElement('input');
     morphIn.type = 'number'; morphIn.className = 'journey-dur-input';
-    morphIn.min = 0.05; morphIn.max = 30; morphIn.step = 0.1;
+    morphIn.min = 0.05; morphIn.max = 30; morphIn.step = 0.05;
     morphIn.value = step.morphMin ?? 2;
     morphIn.title = 'Crossfade into next preset (minutes). Min 3s enforced for smooth transitions.';
     const isLastNoLoop = (i === currentJourney.steps.length - 1) && currentJourney.loop === 'none';
