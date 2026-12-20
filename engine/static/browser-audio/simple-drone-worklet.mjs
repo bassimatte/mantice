@@ -1,10 +1,11 @@
+import { createOversampledDrive } from "./live-drive.mjs";
 import { globalEffects } from "./effects.mjs";
 import {
   createCatalogEngine, createBreathingCathedral, createGlacialPressure, createGrainCloud, createSimpleDrone, createTremorCartography,
 } from "./simple-drone.mjs";
 
 class DronePilotProcessor extends AudioWorkletProcessor {
-  constructor({ processorOptions: { snapshot, initial, volume, layerMix } }) {
+  constructor({ processorOptions: { snapshot, initial, volume, layerMix, oversampledDrive } }) {
     super();
     const createEngine = initial.catalog ? createCatalogEngine : {
       "Simple Drone": createSimpleDrone,
@@ -13,7 +14,12 @@ class DronePilotProcessor extends AudioWorkletProcessor {
       "Grain Cloud": createGrainCloud,
       "Breathing Cathedral": createBreathingCathedral,
     }[snapshot.synthesis_constructor.preset.meta.name];
-    this.engine = createEngine(snapshot, initial, sampleRate);
+    const preset = snapshot.synthesis_constructor.preset;
+    if (oversampledDrive && initial.catalog && (preset.saturation > 0 || initial.curves.saturation)) {
+      this.engine = createCatalogEngine(snapshot, initial, sampleRate, createOversampledDrive());
+    } else {
+      this.engine = createEngine(snapshot, initial, sampleRate);
+    }
     this.engine.setMix(layerMix, true);
     this.peaks = new Float32Array(initial.layers.length);
     this.meterFrames = 0;

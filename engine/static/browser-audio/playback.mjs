@@ -148,7 +148,7 @@ function getAssets(presetId) {
 
 // A session owns all active, loading and fading voices. No decoded catalog assets
 // survive Stop, and a late worklet callback cannot resurrect a superseded edit.
-export function createEditableVoice(context, presetId, destination, callbacks, requestedSeed) {
+export function createEditableVoice(context, presetId, destination, callbacks, requestedSeed, {oversampledDrive = false} = {}) {
   const cache = { module: context.audioWorklet.addModule(workletUrl) };
   const voices = new Set();
   let current, pending, seed = requestedSeed;
@@ -194,7 +194,7 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
         meters: peaks => { if (active(slot) && current === slot) callbacks.meters?.(peaks); },
         started: () => ready(slot),
         failed: () => failed(slot),
-      }, seed, config, cache);
+      }, seed, config, cache, oversampledDrive);
       if (!active(slot)) {
         slot.voice?.stop();
         return;
@@ -231,7 +231,7 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
   };
 }
 
-async function startBrowserVoice(context, presetId, destination, callbacks, requestedSeed, config, cache) {
+async function startBrowserVoice(context, presetId, destination, callbacks, requestedSeed, config, cache, oversampledDrive) {
   const [assets] = await Promise.all([
     config ? prepareCatalog(config, requestedSeed ?? config.preset.seed ?? 42, context.sampleRate, cache)
       : getAssets(presetId),
@@ -287,7 +287,7 @@ async function startBrowserVoice(context, presetId, destination, callbacks, requ
   const node = new AudioWorkletNode(context, "mantice-drone-pilot", {
     numberOfInputs: 0,
     outputChannelCount: [2],
-    processorOptions: { snapshot, initial: processorState, volume: 1, layerMix },
+    processorOptions: { snapshot, initial: processorState, volume: 1, layerMix, oversampledDrive },
   });
   let nodes = [];
   function stop() {
