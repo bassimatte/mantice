@@ -3,7 +3,7 @@ const {chromium} = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const root = new URL(process.env.MANTICE_PAGES_TEST_URL || "http://127.0.0.1:8916/mantice/");
-const share = "https://mantice-production-3b1d.up.railway.app";
+const share = process.env.MANTICE_TEST_SHARE_ORIGIN || "https://mantice-dev-production.up.railway.app";
 
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.CHROMIUM || "/usr/bin/chromium"});
@@ -130,7 +130,7 @@ const share = "https://mantice-production-3b1d.up.railway.app";
     });
     assert.ok((await page.evaluate(()=>window.sharedTestUrl)).endsWith("#shared=Test_publication_20261220_aaaaaa"));
     assert.deepEqual([...new Set(railway)],["/api/share-name-suggestion","/api/share"]);
-    console.log("Share UI used only the two mocked mantice-dev routes.");
+    console.log("Share UI used only the two mocked publishing routes.");
 
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

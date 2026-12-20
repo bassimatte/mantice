@@ -80,7 +80,7 @@ def bundle_preset_runtime(out: Path) -> None:
                 bundle.writestr(asset.relative_to(out).as_posix(), b"")
 
 
-def build(out: Path, share_origin: str) -> None:
+def build(out: Path, share_origin: str, branch: str) -> None:
     # Copy the committed site entry points. The active HTML comes from the
     # instrument source so an old copy under docs can't silently change the build.
     for path in tracked("docs"):
@@ -90,7 +90,7 @@ def build(out: Path, share_origin: str) -> None:
         if (ROOT / "docs/browser-audio" / path.name).is_file():
             copy_file(path, out / "browser-audio" / path.name)
     index = (ROOT / "engine/static/index.html").read_text(encoding="utf-8")
-    config = json.dumps({"shareOrigin": share_origin})
+    config = json.dumps({"shareOrigin": share_origin, "sharedBranch": branch})
     assert index.count("</head>") == 1
     index = index.replace("</head>", f'<script>window.MANTICE_PAGES = {config};</script>\n</head>')
     (out / "index.html").write_text(index, encoding="utf-8")
@@ -181,7 +181,10 @@ def build(out: Path, share_origin: str) -> None:
         finally:
             server._SAMPLES_DIR = samples_root
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    write_json(data / "version.json", {"sha": sha, "repo": "https://github.com/bassimatte/mantice", "liveMasterDrive": "4x"})
+    version = {"sha": sha, "repo": "https://github.com/bassimatte/mantice"}
+    if branch == "dev":
+        version["liveMasterDrive"] = "4x"
+    write_json(data / "version.json", version)
     bundle_preset_runtime(out)
     print(f"Built {len(catalog) - len(gallery)} official and {len(gallery)} shared presets in {out}")
 
@@ -190,6 +193,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True, help="New output directory")
     parser.add_argument("--share-origin", default="")
+    parser.add_argument("--branch", choices=("dev", "main"), default="dev")
     args = parser.parse_args()
     if args.share_origin:
         parsed = urlparse(args.share_origin)
@@ -202,7 +206,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(dir=out.parent) as temp:
         staging = Path(temp) / "site"
         staging.mkdir()
-        build(staging, args.share_origin.rstrip("/"))
+        build(staging, args.share_origin.rstrip("/"), args.branch)
         staging.rename(out)
 
 

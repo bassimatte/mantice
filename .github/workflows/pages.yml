@@ -1,0 +1,52 @@
+name: Deploy Mantice Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/pages.yml"
+      - "docs/**"
+      - "engine/**"
+      - "presets/**"
+      - "samples/**"
+      - "scripts/**"
+      - "shared/**"
+      - requirements-server.txt
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mantice-pages-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements-server.txt
+      - run: python -m pip install -r requirements-server.txt
+      - run: python scripts/build_pages.py --branch main --out pages-site --share-origin https://mantice-production.up.railway.app
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages-site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

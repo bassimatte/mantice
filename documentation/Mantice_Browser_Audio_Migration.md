@@ -781,3 +781,11 @@ The local share-only relay published the named smoke-test YAML and JSON to GitHu
 Fixed the manifest merge to read the configured branch and reread it on a concurrent-write conflict. The API now distinguishes a saved YAML from browser-link and gallery-index failures. Nine publishing and naming checks passed. Applied the fixed manifest helper to the existing smoke-test entry and verified it on GitHub dev. Plan to push the fix on dev and verify the resulting Pages artifact and the live gallery lookup. Creating a separate Free workspace and configuring its private GitHub write credential remain account setup steps.
 
 The private Pages gallery found the repaired test entry directly from GitHub dev. The live Railway gallery still excluded it after the first fix because its shared directory listing also omitted ref=dev. Plan to apply the branch reference to both directory readers and verify the live read without another publish.
+
+### Consolidate Railway and promote Pages to main
+
+Created a replacement mantice-dev service inside the existing mantice project, with dev source, its branch guard, and the same public error-reporting endpoint configuration. Verify the replacement before retiring the old project. Its public domain is mantice-dev-production.up.railway.app. The old project is a rollback point pending approval to delete it.
+
+Prepare the release atop origin/main and cherry-pick only the migration code, excluding the dev smoke-test data. Make static Pages behavior branch-specific so production reads main's library and uses the existing production share endpoint. Build and verify the release before changing the Pages publishing source. Keep billing and the other workspace projects out of this change.
+
+Replacement dev deployment succeeded from dev with the branch guard and public Sentry configuration. Updated the dev build to use the replacement domain. The production static artifact passed both Chromium suites and 30 targeted Python checks. Confirmed its branch is main, its sharing endpoint is the existing production service, and it keeps the current production drive default. The release worktree has no changes under shared/. Push main and verify the Pages artifact before switching GitHub Pages from its legacy docs-folder build to the new workflow.
