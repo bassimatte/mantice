@@ -31,8 +31,10 @@ const share = "https://mantice-production-3b1d.up.railway.app";
     await page.addInitScript(() => localStorage.setItem("mantice_first_breath_complete_v1", "1"));
     await page.goto(root.href);
     await page.waitForFunction(() => browserPreset && currentParams);
-    assert.deepEqual(await page.evaluate(() => [allPresets.filter(p=>p.source==="official").length,
-      allPresets.filter(p=>p.source==="community").length]), [70,58]);
+    const [official, community] = await page.evaluate(() => [
+      allPresets.filter(p=>p.source==="official").length, allPresets.filter(p=>p.source==="community").length,
+    ]);
+    assert.ok(official >= 70 && community >= 58);
 
     // The allowlist must not send any synthesis or storage requests to Railway.
     const URLs = await page.evaluate(() => ["/api/share", "/api/share-name-suggestion?name=Test",

@@ -26,6 +26,7 @@ import threading
 import uuid
 import urllib.request
 import urllib.error
+import urllib.parse
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -228,35 +229,44 @@ def _requested_shared_name(value: object) -> str:
 
 
 def _update_shared_manifest(updates: dict) -> None:
-    """Merge updates into shared/manifest.json on GitHub (creates if absent). No-op if no token."""
+    """Merge into the configured branch, retrying concurrent updates."""
     if not GITHUB_TOKEN:
         return
-    manifest: dict = {}
-    sha: str | None = None
-    try:
-        req = urllib.request.Request(f"{_GH_API_BASE}/shared/manifest.json",
-                                     headers=_gh_headers(auth=True))
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            data = json.loads(resp.read().decode())
-            sha = data.get("sha")
-            manifest = json.loads(base64.b64decode(data["content"]).decode())
-    except Exception:
-        pass
-    manifest.update(updates)
-    payload: dict = {
-        "message": "Update shared preset manifest",
-        "content": base64.b64encode(json.dumps(manifest, indent=2, sort_keys=True).encode()).decode(),
-        "branch": GITHUB_BRANCH,
-    }
-    if sha:
-        payload["sha"] = sha
-    req = urllib.request.Request(
-        f"{_GH_API_BASE}/shared/manifest.json",
-        data=json.dumps(payload).encode(),
-        method="PUT",
-        headers={**_gh_headers(auth=True), "Content-Type": "application/json"},
-    )
-    urllib.request.urlopen(req)
+    url = f"{_GH_API_BASE}/shared/manifest.json"
+    headers = _gh_headers(auth=True)
+    ref = urllib.parse.urlencode({"ref": GITHUB_BRANCH})
+    for attempt in range(3):
+        manifest: dict = {}
+        request = urllib.request.Request(f"{url}?{ref}", headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=6) as response:
+                existing = json.load(response)
+            sha = existing["sha"]
+            manifest = json.loads(base64.b64decode(existing["content"]))
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise
+            sha = None
+        manifest.update(updates)
+        payload = {
+            "message": "Update shared preset manifest",
+            "content": base64.b64encode(json.dumps(manifest, indent=2, sort_keys=True).encode()).decode(),
+            "branch": GITHUB_BRANCH,
+        }
+        if sha:
+            payload["sha"] = sha
+        request = urllib.request.Request(
+            url, data=json.dumps(payload).encode(),
+            method="PUT", headers={**headers, "Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=15):
+                return
+        except urllib.error.HTTPError as error:
+            # GitHub uses 409 for conflicting updates. A concurrent file
+            # creation can report 422 because this request had no SHA.
+            if attempt == 2 or (error.code != 409 and (error.code != 422 or sha)):
+                raise
 
 
 def _github_content_exists(repo_path: str) -> bool:
@@ -1554,11 +1564,16 @@ async def share_preset_endpoint(request: Request):
                 "User-Agent": "Mantice/1.0",
             }
         )
+        def put_shared_json():
+            with urllib.request.urlopen(json_req, timeout=15):
+                return
+
+        link_ready = True
         try:
-            await loop.run_in_executor(None, lambda: urllib.request.urlopen(json_req))
-        except Exception:
-            pass  # JSON upload is best-effort; YAML is the source of truth
-        # Register preset metadata in manifest for gallery
+            await loop.run_in_executor(None, put_shared_json)
+        except (OSError, ValueError):
+            link_ready = False  # YAML remains available even if publishing browser data fails.
+        gallery_indexed = True
         try:
             manifest_entry = {
                 "name": preset_name,
@@ -1571,9 +1586,10 @@ async def share_preset_endpoint(request: Request):
             if wavetable_assets:
                 manifest_entry["wavetables"] = wavetable_assets
             await loop.run_in_executor(None, lambda: _update_shared_manifest({file_id: manifest_entry}))
-        except Exception:
-            pass
-        return JSONResponse({"ok": True, "id": file_id, "name": preset_name})
+        except (OSError, ValueError, KeyError):
+            gallery_indexed = False
+        return JSONResponse({"ok": True, "id": file_id, "name": preset_name,
+                             "link_ready": link_ready, "gallery_indexed": gallery_indexed})
     except urllib.error.HTTPError as e:
         err_body = e.read().decode()
         return JSONResponse({"ok": False, "error": f"GitHub API error {e.code}: {err_body}"}, status_code=500)
