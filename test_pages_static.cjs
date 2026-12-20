@@ -3,7 +3,7 @@ const {chromium} = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const root = new URL(process.env.MANTICE_PAGES_TEST_URL || "http://127.0.0.1:8916/mantice/");
-const share = "https://mantice-production-3b1d.up.railway.app";
+const share = "https://mantice-dev-production.up.railway.app";
 
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.CHROMIUM || "/usr/bin/chromium"});
