@@ -9088,7 +9088,13 @@ async function doSharePreset() {
       mode: 'new_upload',
       source: ['generator', 'mutation'].includes(currentAnalyticsSource) ? 'generated' : 'edited',
     });
-    setStatus('🔗 Link copied! — #shared=' + data.id);
+    if (pagesBuild && data.link_ready === false) {
+      setStatus('Preset saved. The browser link could not be published.');
+    } else if (data.gallery_indexed === false) {
+      setStatus('Link copied. The public gallery could not be updated.');
+    } else {
+      setStatus('🔗 Link copied! — #shared=' + data.id);
+    }
   } catch (e) {
     trackUsage('workflow_failed', { workflow: 'share', reason: shareFailureReason });
     setStatus('Share error: ' + e.message);
