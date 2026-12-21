@@ -7,25 +7,26 @@ class SupportPromptTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.static_html = Path("engine/static/index.html").read_text(encoding="utf-8")
-        cls.docs_html = Path("docs/index.html").read_text(encoding="utf-8")
+        cls.pages_builder = Path("scripts/build_pages.py").read_text(encoding="utf-8")
 
-    def test_deployed_and_local_interfaces_are_identical(self):
-        self.assertEqual(self.static_html, self.docs_html)
+    def test_pages_uses_the_same_entry_point_as_the_hosted_app(self):
+        self.assertIn('index = (ROOT / "engine/static/index.html").read_text', self.pages_builder)
+        self.assertIn('(out / "index.html").write_text(index', self.pages_builder)
 
     def test_support_links_use_the_shared_canonical_page(self):
         self.assertIn(
             "const MANTICE_SUPPORT_URL = 'https://bassimatte.github.io/support/';",
             self.static_html,
         )
-        for element_id in ("support-open", "support-about-link", "btn-support-settings"):
+        for element_id in ("support-open", "export-support-open", "support-about-link", "btn-support-settings"):
             self.assertIn(f'id="{element_id}"', self.static_html)
         self.assertIn("$(id).href = MANTICE_SUPPORT_URL;", self.static_html)
 
-    def test_prompt_is_limited_to_paid_hosted_work(self):
+    def test_prompt_is_limited_to_the_existing_host_or_explicit_dev_flag(self):
         self.assertIn("function supportPromptIsHosted()", self.static_html)
         self.assertIn("Boolean(MANTICE_API_BASE)", self.static_html)
         self.assertIn("location.hostname === MANTICE_ANALYTICS_HOST", self.static_html)
-        self.assertIn("if (!supportPromptIsHosted()) return null;", self.static_html)
+        self.assertIn("if (!supportPromptIsHosted() && !inlineExportSupportEnabled) return null;", self.static_html)
         self.assertIn("['stream', 'segmented', 'journey_stream'].includes(playback)", self.static_html)
         self.assertIn("addSupportUnits((duration / 60) * (hires ? 2 : 1));", self.static_html)
 

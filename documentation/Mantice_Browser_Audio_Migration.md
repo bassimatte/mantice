@@ -811,3 +811,9 @@ GitHub Pages deployed 0812615 successfully. Chromium confirmed the combined prof
 Plan to promote the approved dev layout, engine-aware signature controls, Essentials and Morphing sidebar, icon menus, and pinned header Play and Stop controls. Carry over the stylesheet into the production Pages artifact while preserving the existing production workflow and sharing configuration. Verify the production-shaped build and the published site.
 
 The production-shaped build passed Chromium checks for the sticky transport, icon tooltips, preset import and download, 48 kHz WAV export, the Sidebar's Essentials and Morphing categories, edited presets, and shared links. Both header suites passed at 1280, 390, and 320 px. Night Crossing exported its complete 81 seconds with signal through both crossfades. The production Pages artifact retains the main catalog, combined DSP profile, and existing share origin. Next, push main and verify the live Pages controls.
+
+### Release the inline export support message on main
+
+Plan to promote the verified dev message to the production Pages build. Preserve the existing support preference key, snooze, opt-out and frequency cap. Keep the download first and verify preset and Journey exports, including suppression after dismissal, before checking the deployed site.
+
+The production-shaped build passed all 11 targeted support and sharing checks. Chromium verified that the message appears only after the WAV download is initiated, that a rejected export shows no offer, and that both dismissal choices survive reloads. The static smoke suite passed with only mocked publishing requests. Next, push main and verify the feature flag and download behavior on the public site.

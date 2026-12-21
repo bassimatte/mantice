@@ -185,6 +185,7 @@ def build(out: Path, share_origin: str, branch: str) -> None:
     if branch == "dev":
         version["liveMasterDrive"] = "4x"
     version["dspProfile"] = "combined"
+    version["inlineExportSupport"] = True
     write_json(data / "version.json", version)
     bundle_preset_runtime(out)
     print(f"Built {len(catalog) - len(gallery)} official and {len(gallery)} shared presets in {out}")

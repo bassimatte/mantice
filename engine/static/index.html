@@ -1771,6 +1771,36 @@ button:disabled {
 .support-actions .btn { flex:1; text-align:center; text-decoration:none; }
 .support-optout { display:block; margin:14px auto 0; padding:4px; border:0; background:none; color:var(--text-dim); font:9px 'Space Mono',monospace; text-decoration:underline; cursor:pointer; }
 .support-optout:hover, .support-optout:focus-visible { color:var(--accent); }
+#export-support {
+  max-width: 62ch;
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--border);
+  color: var(--text-dim);
+  font: 400 13px/1.5 system-ui, sans-serif;
+}
+#export-support h3 { margin: 0 0 2px; color: var(--text); font-size: 13px; font-weight: 650; }
+#export-support p { margin: 0; }
+.export-support-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 4px; }
+.export-support-actions :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+}
+.export-support-actions a { color: var(--accent); font-weight: 600; }
+.export-support-actions :is(a, button):hover { color: var(--text); }
+.export-support-actions :is(a, button):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (pointer: coarse) {
+  .export-support-actions :is(a, button) { min-height: 44px; }
+}
+
 @media (max-width:560px) {
   #support-overlay { align-items:flex-end; }
   .support-modal { width:100vw; max-width:none; margin:0; border-right:0; border-bottom:0; border-left:0; }
@@ -3192,6 +3222,16 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
       <div id="preset-gesture-hint"></div>
     </div>
     <div id="status" role="status">READY</div>
+    <section id="export-support" aria-labelledby="export-support-title" hidden>
+      <h3 id="export-support-title">Enjoying what you made?</h3>
+      <p>I build Mantice independently. If it’s become part of your practice, a donation helps me keep it free and keep improving it.</p>
+      <div class="export-support-actions">
+        <a id="export-support-open" href="https://bassimatte.github.io/support/" target="_blank" rel="noopener">Support Mantice</a>
+        <button id="export-support-later" type="button">Maybe later</button>
+        <button id="export-support-optout" type="button">Don’t ask again</button>
+      </div>
+    </section>
+
   </section>
 
   <!-- Visualizer -->
@@ -4099,6 +4139,7 @@ const SUPPORT_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 const SUPPORT_MAX_SHOWS_PER_YEAR = 2;
 let supportPlaybackStartedAt = 0;
 let supportPromptTimer = null;
+let inlineExportSupportEnabled = false;
 
 function supportPromptIsHosted() {
   return Boolean(MANTICE_API_BASE) && location.hostname === MANTICE_ANALYTICS_HOST &&
@@ -4118,7 +4159,7 @@ function defaultSupportState() {
 }
 
 function readSupportState() {
-  if (!supportPromptIsHosted()) return null;
+  if (!supportPromptIsHosted() && !inlineExportSupportEnabled) return null;
   try {
     const stored = JSON.parse(localStorage.getItem(MANTICE_SUPPORT_STATE_KEY) || '{}');
     const state = { ...defaultSupportState(), ...stored };
@@ -4168,17 +4209,20 @@ function finishSupportPlaybackMeter() {
   return elapsedMinutes;
 }
 
-function supportPromptCanShow(state) {
+function supportPromptCanShow(state, inline = false) {
   const now = Date.now();
   state.shownAt = state.shownAt.filter(timestamp => timestamp > now - SUPPORT_YEAR_MS);
-  return !state.optedOut &&
+  const firstInlineOffer = inline && state.shownAt.length === 0 && state.nextUnits === SUPPORT_INITIAL_UNITS;
+  const recentlyShown = inline && state.shownAt.some(timestamp => timestamp > now - SUPPORT_SNOOZE_MS);
+  return !state.optedOut && !recentlyShown &&
     now >= state.snoozeUntil &&
     now >= state.suppressUntil &&
-    state.units >= state.nextUnits &&
+    (firstInlineOffer || state.units >= state.nextUnits) &&
     state.shownAt.length < SUPPORT_MAX_SHOWS_PER_YEAR;
 }
 
 function closeSupportPrompt() {
+  $('export-support').hidden = true;
   const overlay = $('support-overlay');
   if (!overlay) return;
   overlay.classList.remove('open');
@@ -4188,14 +4232,21 @@ function closeSupportPrompt() {
 function showSupportPrompt(trigger) {
   const state = readSupportState();
   const overlay = $('support-overlay');
-  if (!state || !overlay || overlay.classList.contains('open') || !supportPromptCanShow(state)) return false;
+  const inline = trigger === 'render' && inlineExportSupportEnabled;
+  const inlinePrompt = $('export-support');
+  if (!state || !overlay || overlay.classList.contains('open') ||
+      !inlinePrompt.hidden || !supportPromptCanShow(state, inline)) return false;
   if (document.querySelector('.docs-overlay.open, .first-guide.open')) return false;
   state.shownAt.push(Date.now());
   if (!writeSupportState(state)) return false;
-  overlay.classList.add('open');
-  overlay.setAttribute('aria-hidden', 'false');
+  if (inline) {
+    inlinePrompt.hidden = false;
+  } else {
+    overlay.classList.add('open');
+    overlay.setAttribute('aria-hidden', 'false');
+    setTimeout(() => $('support-close')?.focus(), 0);
+  }
   trackUsage('support_prompt_shown', { trigger });
-  setTimeout(() => $('support-close')?.focus(), 0);
   return true;
 }
 
@@ -4212,7 +4263,9 @@ function maybeShowSupportPrompt(trigger = 'listening') {
 
 function deferSupportPrompt(action = 'later') {
   const overlay = $('support-overlay');
-  if (!overlay?.classList.contains('open')) return;
+  const inline = !$('export-support').hidden;
+  if (!inline && !overlay?.classList.contains('open')) return;
+  const restoreFocus = inline && $('export-support').contains(document.activeElement);
   const state = readSupportState();
   if (state) {
     if (action === 'opted_out') {
@@ -4227,6 +4280,7 @@ function deferSupportPrompt(action = 'later') {
   }
   trackUsage('support_action', { action });
   closeSupportPrompt();
+  if (restoreFocus) $('btn-files')?.focus({preventScroll:true});
 }
 
 function stopAudioAndMaybeSupport() {
@@ -8753,7 +8807,8 @@ async function doRender() {
       trackUsage('render_completed', {format:fmt, quality:hires ? 'hires' : 'standard',
         duration:analyticsDuration(duration), normalized:settings.normalize_loudness ? 'on' : 'off', engine:'browser'});
       addSupportUnits((duration / 60) * (hires ? 2 : 1));
-      maybeShowSupportPrompt('render');
+      if (inlineExportSupportEnabled) showSupportPrompt('render');
+      else maybeShowSupportPrompt('render');
       return;
     } catch (error) {
       if (browserRender.signal.aborted) {
@@ -10259,6 +10314,7 @@ async function doDeletePreset() {}
 
 // ── Status ──────────────────────────────────────────────────────────────────
 function setStatus(msg) {
+  $('export-support').hidden = true;
   $('status').textContent = msg;
 }
 
@@ -11939,6 +11995,7 @@ function init() {
   damping.addEventListener('input', () => { $('dsp-damping-value').value = damping.value; });
   damping.addEventListener('change', () => liveReload());
   appVersion.then(version => {
+    inlineExportSupportEnabled = version?.inlineExportSupport === true;
     errorMonitor.start(version);
     const sha = version?.sha;
     const link = $('app-version-link');
@@ -11990,7 +12047,7 @@ function init() {
   initFirstGuide();
 
   // Voluntary support links and prompt. Dismissal never affects functionality.
-  ['support-open', 'support-about-link', 'btn-support-settings'].forEach(id => {
+  ['support-open', 'export-support-open', 'support-about-link', 'btn-support-settings'].forEach(id => {
     $(id).href = MANTICE_SUPPORT_URL;
   });
   $('support-close').addEventListener('click', () => deferSupportPrompt('closed'));
@@ -12000,6 +12057,12 @@ function init() {
     trackUsage('support_link_opened', { source: 'prompt' });
     deferSupportPrompt('opened');
   });
+  $('export-support-open').addEventListener('click', () => {
+    trackUsage('support_link_opened', { source: 'prompt' });
+    deferSupportPrompt('opened');
+  });
+  $('export-support-later').addEventListener('click', () => deferSupportPrompt('later'));
+  $('export-support-optout').addEventListener('click', () => deferSupportPrompt('opted_out'));
   $('support-about-link').addEventListener('click', () => {
     trackUsage('support_link_opened', { source: 'about' });
   });
@@ -12664,7 +12727,8 @@ async function doJourneyRender() {
     downloadAudio(blob, 'MANTICE_Browser_Journey.' + payload.format);
     trackUsage('journey_action', {action:'render', engine:'browser'});
     addSupportUnits(totalS / 60);
-    setStatus('Browser journey rendered! ✓');
+    setStatus('✓ Downloaded browser Journey');
+    if (inlineExportSupportEnabled) showSupportPrompt('render');
   } catch (error) {
     if (!controller.signal.aborted) errorMonitor.report('journey-export', error);
     setStatus(controller.signal.aborted ? 'Journey export cancelled' : 'Journey export failed: ' + error.message);
