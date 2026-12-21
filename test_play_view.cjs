@@ -17,10 +17,10 @@ const root = new URL(process.env.MANTICE_PAGES_TEST_URL || "http://127.0.0.1:891
       await page.goto(root.href);
       await page.waitForFunction(() => browserPreset && currentParams);
       const panel = page.getByRole("region", {name:"Play", exact:true});
-      const collection = page.getByRole("region", {name:"Drone Studies", exact:true});
+      const essentials = page.locator(".preset-category").filter({has:page.getByText("essentials",{exact:true})});
       async function pick(name) {
         if (mobile) await page.locator("#btn-hamburger").click();
-        await collection.locator(".preset-item").filter({hasText:name}).click();
+        await essentials.locator(".preset-item").filter({hasText:name}).click();
         await page.waitForFunction(name => document.querySelector("#now-playing").textContent === name, name);
         if (mobile) assert.ok(await page.locator("#sidebar-backdrop").isHidden());
       }
@@ -51,7 +51,7 @@ const root = new URL(process.env.MANTICE_PAGES_TEST_URL || "http://127.0.0.1:891
       await pick("Harmonic Lantern");
       assert.ok(await panel.getByRole("slider",{name:"Brightness"}).isVisible());
       if (mobile) await page.locator("#btn-hamburger").click();
-      await collection.getByRole("link",{name:"Open Night Crossing in Morphing"}).click();
+      await page.getByRole("link",{name:"Night Crossing",exact:true}).click();
       await page.waitForFunction(() => document.querySelector("#now-playing").textContent === "Night Crossing");
       assert.ok(await panel.locator("#preset-gesture").isHidden());
       assert.deepEqual(errors, []);

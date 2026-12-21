@@ -72,7 +72,6 @@ main > .card-collapsible {
 }
 
 #preset-sidebar { background: var(--surface); }
-.preset-collection { border-color: var(--border); }
 .preset-item.active { background: var(--accent-glow); }
 
 header h1, .card h2, #preset-sidebar h3 {

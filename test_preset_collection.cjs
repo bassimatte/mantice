@@ -26,8 +26,13 @@ const presets = [
     await page.addInitScript(() => localStorage.setItem("mantice_first_breath_complete_v1", "1"));
     await page.goto(root.href);
     await page.waitForFunction(() => browserPreset && currentParams && dspTrialTools);
-    const collection = page.getByRole("region", {name: "Drone Studies", exact: true});
-    assert.deepEqual(await collection.locator(".preset-item").allTextContents(), presets.map(([name]) => name));
+    const essentials = page.locator(".preset-category").filter({has:page.getByText("essentials",{exact:true})});
+    const morphingCategory = page.locator("#preset-category-morphing");
+    assert.equal(await page.getByText("Drone Studies", {exact:true}).count(), 0);
+    for (const [name] of presets) {
+      assert.equal(await essentials.locator(":scope > .preset-item").filter({hasText:new RegExp("^" + name + "$")}).count(), 1);
+    }
+    assert.ok(await morphingCategory.evaluate(el => el.previousElementSibling?.querySelector("summary").textContent === "essentials"));
     const gesture = page.locator("#preset-gesture");
     const slider = gesture.locator("input");
 
@@ -101,7 +106,7 @@ const presets = [
 
     await load("Simple Drone");
     assert.ok(await gesture.getByRole("slider", {name: "FM depth"}).isVisible());
-    await collection.getByRole("link", {name: "Open Night Crossing in Morphing"}).click();
+    await morphingCategory.getByRole("link", {name: "Night Crossing", exact:true}).click();
     await page.locator("#journey-card").getByRole("button", {name: "Night Crossing", exact: true}).waitFor();
     await page.waitForFunction(() => currentJourney.steps.length === 3);
     const journey = await page.evaluate(() => ({

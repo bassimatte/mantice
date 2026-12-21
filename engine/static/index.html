@@ -445,10 +445,8 @@ aside h3 {
 }
 .preset-category summary::-webkit-details-marker { display: none; }
 .preset-category summary:hover { color: var(--accent); }
-.preset-collection { margin: 4px 8px 8px 20px; border-left: 1px solid var(--border); }
-.preset-collection h3 { margin: 0; padding: 4px 8px; font-size: 11px; }
-.preset-collection-link { display: block; padding: 4px 8px; color: var(--accent); font-size: 10px; }
-.preset-item {
+.preset-journey-link { display: block; text-decoration: none; }
+.preset-item, .preset-journey-link {
   padding: 3px 12px 3px 20px;
   font-size: 10px;
   color: var(--text-dim);
@@ -459,7 +457,7 @@ aside h3 {
   border-left: 2px solid transparent;
   transition: all 0.1s;
 }
-.preset-item:hover { color: var(--text); border-left-color: var(--text-dim); background: var(--surface2); }
+.preset-item:hover, .preset-journey-link:hover, .preset-journey-link:focus-visible { color: var(--text); border-left-color: var(--text-dim); background: var(--surface2); }
 .preset-item.active { color: var(--accent); border-left-color: var(--accent); background: var(--accent-glow); }
 
 /* ── Preset source sections (Official / Community) ── */
@@ -4357,26 +4355,24 @@ function renderPresetList() {
   }
 
   function renderOfficialSection(list) {
-    if (!list.length) return '';
-    const renderItem = p => `<div class="preset-item" data-path="${escapeGalleryText(p.path)}" title="${escapeGalleryText((p.tags||[]).join(', '))}">${escapeGalleryText(p.name)}</div>`;
-    const inner = Object.entries(groupByCategory(list)).map(([cat, items]) => {
-      const studies = cat === 'essentials'
-        ? Object.keys(FACTORY_PRESET_GESTURES).map(name => items.find(p => isCollectionPreset(p.path, name))).filter(Boolean)
-        : [];
-      const collection = studies.length ? `
-        <section class="preset-collection" aria-labelledby="drone-studies-heading">
-          <h3 id="drone-studies-heading">Drone Studies</h3>
-          ${studies.map(renderItem).join('')}
-          <a class="preset-collection-link" id="drone-studies-journey" href="#journey-card">Open Night Crossing in Morphing</a>
-        </section>` : '';
-      return `<details class="preset-category" open>
+    const nightCrossing = MORPH_TEMPLATES.find(template => template.name === 'Night Crossing');
+    const hasNightCrossing = nightCrossing.scenes.every(scene =>
+      allPresets.some(preset => isCollectionPreset(preset.path, scene.name)));
+    if (!list.length && !hasNightCrossing) return '';
+
+    const morphing = hasNightCrossing ? `
+      <details class="preset-category" id="preset-category-morphing" open>
+        <summary>Morphing</summary>
+        <a class="preset-journey-link" id="night-crossing-journey" href="#journey-card">Night Crossing</a>
+      </details>` : '';
+    const groups = groupByCategory(list);
+    const inner = Object.entries(groups).map(([cat, items]) => `
+      <details class="preset-category" open>
         <summary>${escapeGalleryText(cat)}</summary>
-        ${collection}
-        ${items.filter(p => !studies.includes(p)).map(renderItem).join('')}
-      </details>`;
-    }).join('');
+        ${items.map(p => `<div class="preset-item" data-path="${escapeGalleryText(p.path)}" title="${escapeGalleryText((p.tags||[]).join(', '))}">${escapeGalleryText(p.name)}</div>`).join('')}
+      </details>${cat === 'essentials' ? morphing : ''}`).join('');
     return `<details class="preset-source-section" open>
-      <summary class="preset-source-header">Official</summary>${inner}
+      <summary class="preset-source-header">Official</summary>${inner}${groups.essentials ? '' : morphing}
     </details>`;
   }
 
@@ -4452,7 +4448,7 @@ function renderPresetList() {
   }
 
   // Official presets — load via API path
-  $('drone-studies-journey')?.addEventListener('click', openNightCrossing);
+  $('night-crossing-journey')?.addEventListener('click', openNightCrossing);
   container.querySelectorAll('.preset-item[data-path]').forEach(el => {
     el.addEventListener('click', () => loadPreset(el.dataset.path, el));
   });
