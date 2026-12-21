@@ -607,7 +607,7 @@ async def get_version():
             ).strip()
         except Exception:
             sha = "unknown"
-    version = {"sha": sha, "repo": "https://github.com/bassimatte/mantice"}
+    version = {"sha": sha, "repo": "https://github.com/bassimatte/mantice", "dspProfile": "combined"}
     if GITHUB_BRANCH == "dev":
         version["liveMasterDrive"] = "4x"
     # Only a public Sentry SaaS browser key may reach the client.

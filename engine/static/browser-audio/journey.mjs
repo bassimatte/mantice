@@ -1,3 +1,5 @@
+import { createBassPreservingDrive } from "./live-drive.mjs";
+import { createBassFadeCompensation } from "./dsp-trials.mjs";
 import { curveAt, earlyImpulse, globalEffects } from "./effects.mjs";
 import { createEncoder } from "./encoder.mjs";
 import { createCatalogEngine } from "./simple-drone.mjs";
@@ -63,7 +65,7 @@ function wetPath(channel, reverb, rate) {
   };
 }
 
-function voice({snapshot, state, mix, impulse}, span, rate) {
+function voice({snapshot, state, mix, impulse}, span, rate, bassAware, variants) {
   // A repeated preset gets fresh automation and DSP state.
   const preset = structuredClone(snapshot.synthesis_constructor.preset);
   const duration = span.end - span.start;
@@ -81,16 +83,20 @@ function voice({snapshot, state, mix, impulse}, span, rate) {
     }
     return {...layer, curves};
   });
+  const drive = variants.includes("drive") && (preset.saturation || state.curves.saturation)
+    ? createBassPreservingDrive(rate) : undefined;
   const engine = createCatalogEngine({
     synthesis_constructor: {...snapshot.synthesis_constructor, preset},
-  }, {...state, layers}, rate);
+  }, {...state, layers}, rate, drive, variants);
   engine.setMix(mix, true);
   const post = globalEffects(preset, rate, state.curves.shimmer_wet);
   const effects = impulse?.map(channel => wetPath(channel, preset.reverb, rate));
   const decay = state.curves.reverb_decay_trim;
   const early = decay && impulse?.map(channel => wetPath(earlyImpulse(channel, rate), preset.reverb, rate));
   const curve = state.curves.reverb_mix;
-  return (output, offset) => {
+  const low = new Float64Array(2);
+  const lowCoefficient = 1 - Math.exp(-2 * Math.PI * 135 / rate);
+  return (output, offset, bass) => {
     const first = Math.max(0, span.start - offset);
     const last = Math.min(output[0].length, span.end - offset);
     const dry = output.map(() => new Float32Array(last - first));
@@ -129,24 +135,49 @@ function voice({snapshot, state, mix, impulse}, span, rate) {
         if (post) sample = post[c](sample);
         if (!Number.isFinite(sample)) throw Error("Nonfinite journey audio");
         output[c][i] += weight * sample;
+        if (bassAware) {
+          low[c] += lowCoefficient * (sample - low[c]);
+          if (weight < 1) {
+            bass.sum[c][i] += weight * low[c];
+            bass.power[c][i] += weight * low[c] ** 2;
+          }
+        }
+      }
+      if (bassAware && weight > 0) {
+        bass.voices[i]++;
+        bass.overlap[i] += weight * (1 - weight);
       }
     }
   };
 }
 
-export function* blocks({assets, spans, frames, rate}) {
+export function* blocks({assets, spans, frames, rate, bassAware = false, variants = []}) {
   const active = new Map();
+  const compensate = bassAware && createBassFadeCompensation(rate);
   let next = 0;
   for (let offset = 0; offset < frames; offset += BLOCK) {
     const length = Math.min(BLOCK, frames - offset);
     const output = [new Float32Array(length), new Float32Array(length)];
+    const bass = bassAware && {
+      voices: new Uint8Array(length), overlap: new Float32Array(length),
+      sum: output.map(() => new Float32Array(length)), power: output.map(() => new Float32Array(length)),
+    };
     while (next < spans.length && spans[next].start < offset + length) {
       const span = spans[next++];
-      if (span.end > span.start) active.set(span, voice(assets[span.index], span, rate));
+      if (span.end > span.start) active.set(span, voice(assets[span.index], span, rate, bassAware, variants));
     }
     for (const [span, render] of active) {
-      render(output, offset);
+      render(output, offset, bass);
       if (span.end <= offset + length) active.delete(span);
+    }
+    if (bassAware) for (let i = 0; i < length; i++) {
+      const [left, right] = bass.sum;
+      const overlap = bass.voices[i] > 1 ? 2 * bass.overlap[i] : 0;
+      const power = left[i] ** 2 + right[i] ** 2;
+      const reference = bass.power[0][i] + bass.power[1][i];
+      const correction = compensate(1, reference, power, overlap);
+      output[0][i] += left[i] * correction;
+      output[1][i] += right[i] * correction;
     }
     yield output;
   }

@@ -797,3 +797,9 @@ Plan to bring the four verified factory presets and Night Crossing to main. Plac
 Ported the verified dev presets and DSP gestures to the production release base. The grouped entries now appear once under Essentials and the shortcut opens and focuses Morphing after loading Night Crossing. A confirmation protects any current Journey. Next, run the production Pages build and test the shortcut and WAVs without Railway audio requests.
 
 The production Pages artifact passed the preset collection and general static browser suites. All four presets played and produced distinct fixed-seed WAVs at the limits of their controls. Night Crossing started and exported all 81 seconds with signal through both crossfades. The shortcut opened and focused Morphing on desktop and a mobile viewport, and cancelling a replacement preserved the edited sequence. These playback and export checks made zero Railway requests. Publish the scoped release to main and verify the GitHub Pages deployment and live shortcut.
+
+### Release the approved DSP improvements
+
+Plan to promote the combined dev DSP profile and the corrected Harmonic Lantern overtone routing to main. Preserve production Pages publishing and sharing configuration and retain the established single-preset export path. Build and verify the production site before starting the compact Play view separately on dev.
+
+The production-shaped build passed 13 DSP checks, nine Python checks, and Chromium tests for combined preset playback, live edits, both Journey render modes, standard WAV, saved presets, and shared links. Normal static playback and export sent no Railway requests. The release preserves the existing production Pages workflow, share origin, and main catalog. Next, push main and verify the deployed profile.

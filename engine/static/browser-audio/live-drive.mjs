@@ -30,6 +30,28 @@ export function createOversampledDrive() {
   };
 }
 
+// Keep the low branch aligned with the two FIR stages in the oversampler.
+export function createBassPreservingDrive(rate) {
+  const oversample = createOversampledDrive();
+  const low = new Float64Array(2);
+  const history = [new Float64Array(32), new Float64Array(32)];
+  const coefficient = 1 - Math.exp(-2 * Math.PI * 135 / rate);
+  let frame = 0;
+  return (mix, drive, norm) => {
+    const write = frame & 31;
+    const read = (frame - delay) & 31;
+    for (let c = 0; c < 2; c++) {
+      low[c] += coefficient * (mix[c] - low[c]);
+      history[c][write] = low[c];
+      mix[c] -= low[c];
+    }
+    oversample(mix, drive, norm);
+    const bassGain = drive ? Math.min(1.4, drive / norm) : 1;
+    for (let c = 0; c < 2; c++) mix[c] += history[c][read] * bassGain;
+    frame++;
+  };
+}
+
 export function createLiveDrive(rate) {
   const oversample = createOversampledDrive();
   const native = [new Float64Array(32), new Float64Array(32)];

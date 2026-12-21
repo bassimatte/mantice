@@ -1,3 +1,4 @@
+import { createBoundedGrainScan } from "./dsp-trials.mjs";
 import { curveAt } from "./effects.mjs";
 import { assetUrl } from "./asset-url.mjs";
 import { cachedSample } from "./sample-cache.mjs";
@@ -114,8 +115,10 @@ export function createGranularOscillator(cfg, initial, rate) {
   const { source, sourceRate, random, pitchRatio, duration, live } = initial;
   const originalLength = Math.max(64, Math.min(Math.floor(cfg.grain_size * sourceRate / 1000), source.length - 1));
   const energetic = initial.catalog && cfg.pitch_mode === "energetic";
-  const scatter = Math.floor(cfg.scatter * (energetic ? 2 * originalLength : source.length * 0.5));
-  let walk = cfg.position;
+  const spreadFrames = energetic ? 2 * originalLength : source.length * 0.5;
+  const scan = initial.boundedGrains && createBoundedGrainScan(cfg.position);
+  let lastGrain = 0;
+  let walk = cfg.position, basePosition = cfg.position;
   const transients = [];
   if (energetic) {
     const flux = [];
@@ -142,7 +145,11 @@ export function createGranularOscillator(cfg, initial, rate) {
 
   function spawn(position) {
     if (initial.catalog && !initial.curves?.granular_position && cfg.position_mode === "random") {
-      walk = Math.max(0.05, Math.min(0.95, walk + random.normal() * cfg.position_chaos * 0.04));
+      const noise = random.normal();
+      if (scan) walk = scan(position, cfg.position_chaos, noise, (next - lastGrain) / rate);
+      else walk = Math.max(0.05, Math.min(0.95, walk + (position - basePosition) + noise * cfg.position_chaos * 0.04));
+      basePosition = position;
+      lastGrain = next;
       position = walk;
     }
     let center = Math.floor(position * source.length);
@@ -152,6 +159,7 @@ export function createGranularOscillator(cfg, initial, rate) {
       const delta = Math.abs(onset - target);
       if (delta < distance) { center = onset; distance = delta; }
     }
+    const scatter = Math.floor(cfg.scatter * (scan ? Math.min(spreadFrames, originalLength * 1.5) : spreadFrames));
     const offset = Math.max(0, Math.min(source.length - originalLength,
       center + Math.trunc(-scatter + 2 * scatter * random.uniform())));
     const ratio = pitchRatio * 2 ** (random.normal() * cfg.pitch_spread / 12);
@@ -164,11 +172,12 @@ export function createGranularOscillator(cfg, initial, rate) {
     active.push({ start: next, length, offset, left: gain * Math.cos(angle), right: gain * Math.sin(angle) });
   }
 
+  const block = initial.smoothGestures ? 128 : EXPORT_BLOCK;
   schedule();
   return (pair) => {
-    if (frame % EXPORT_BLOCK === 0) {
+    if (frame % block === 0) {
       const table = initial.curves?.granular_position;
-      const end = live ? frame + EXPORT_BLOCK : Math.min(frame + EXPORT_BLOCK, duration * rate);
+      const end = live ? frame + block : Math.min(frame + block, duration * rate);
       while (next < end) {
         spawn(table ? curveAt(table, next, duration * rate)
           : grainPosition(cfg, frame / (duration * rate)));

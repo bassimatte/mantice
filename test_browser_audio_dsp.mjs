@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { convolver, exportStandard } from "./engine/static/browser-audio/standard-export.mjs";
 import { filters } from "./engine/static/browser-audio/export-filters.mjs";
+import { createBassPreservingDrive, createOversampledDrive } from "./engine/static/browser-audio/live-drive.mjs";
+import { createBassFadeCompensation, createBoundedGrainScan, createGestureSlew, dampLateImpulse, resolveDspVariants } from "./engine/static/browser-audio/dsp-trials.mjs";
 import { createCatalogEngine, encodePilotWav, saturate, wavHeader } from "./engine/static/browser-audio/simple-drone.mjs";
 
 const fixture = name => JSON.parse(readFileSync(new URL(
@@ -112,4 +114,64 @@ test("partial breakpoints, legacy curves and filter rate aliases", () => {
   assert.equal(curveAt(curves.filter_lfo_rate, 100, 100), 5);
   assert.ok(curveAt(curves.filter_lfo_rate, 50, 100) < 3);
   assert.equal(curves.width, undefined);
+});
+
+test("trial smoothing preserves the initial value and defers to automation", () => {
+  const layer = {type:"fm", fm_index:0.1, filter_type:"lp", filter_cutoff:200, automation:{filter_cutoff:{enabled:true}}};
+  const slew = createGestureSlew(layer, 48000);
+  slew.set({fm_index:2, filter_cutoff:6000});
+  assert.equal(layer.fm_index, 0.1);
+  slew.step();
+  assert.ok(layer.fm_index > 0.1 && layer.fm_index < 0.11);
+  for (let i = 0; i < 10000; i++) slew.step();
+  assert.ok(layer.fm_index > 1.99);
+  assert.equal(layer.filter_cutoff, 200);
+});
+
+test("damping preserves early reflections and reduces late treble", () => {
+  const rate = 48000;
+  const impulse = Float32Array.from({length:rate}, (_, i) => Math.sin(2 * Math.PI * 8000 * i / rate));
+  const result = dampLateImpulse(impulse, rate);
+  assert.deepEqual(result.slice(0, 4800), impulse.slice(0, 4800));
+  const power = input => input.subarray(38400).reduce((sum, v) => sum + v * v, 0);
+  assert.ok(power(result) < 0.25 * power(impulse));
+});
+
+test("bounded grain drift is frozen at zero and cannot leave its region", () => {
+  const center = 0.44;
+  const scan = createBoundedGrainScan(center);
+  for (let i = 0; i < 100; i++) assert.equal(scan(center, 0, 2, 0.1), center);
+  for (let i = 0; i < 100; i++) {
+    const position = scan(center, 0.5, 2, 0.1);
+    assert.ok(position >= center && position <= center + 0.16);
+  }
+  for (let i = 0; i < 100; i++) scan(center, 0, 2, 0.1);
+  assert.ok(Math.abs(scan(center, 0, 2, 0.1) - center) < 1e-6);
+});
+
+test("drive alternatives share a bypass delay and Journey correction stays bounded", () => {
+  const stock = createOversampledDrive(), split = createBassPreservingDrive(48000);
+  let largestError = 0;
+  for (let i = 0; i < 4800; i++) {
+    const signal = Math.sin(i * 2 * Math.PI * 70 / 48000);
+    const a = [signal, 0], b = [signal, 0];
+    stock(a, 0, 1);
+    split(b, 0, 1);
+    assert.equal(b[1], 0);
+    if (i > 1200) largestError = Math.max(largestError, Math.abs(b[0] - a[0]));
+  }
+  assert.ok(largestError < 0.002, "split delay must align with the stock oversampling path");
+  const compensate = createBassFadeCompensation(48000);
+  assert.equal(compensate(1, 1, 0.2, 0), 0);
+  for (let i = 0; i < 24000; i++) compensate(1, 1, 0.2, 1);
+  const correction = compensate(1, 1, 0.2, 1);
+  assert.ok(correction > 0.2 && correction <= 0.42);
+});
+
+
+test("the dev DSP profile combines the candidates while comparison overrides stay isolated", () => {
+  assert.deepEqual(resolveDspVariants(null, "combined"), ["gestures", "drive", "reverb", "grains", "journey"]);
+  assert.deepEqual(resolveDspVariants("stock", "combined"), []);
+  assert.deepEqual(resolveDspVariants("drive", "combined"), ["drive"]);
+  assert.deepEqual(resolveDspVariants(null), []);
 });

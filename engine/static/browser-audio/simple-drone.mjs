@@ -1,3 +1,4 @@
+import { createGestureSlew } from "./dsp-trials.mjs";
 import { curveAt, airShelf, distortion, phaser, flanger as createFlanger } from "./effects.mjs";
 import { createGranularOscillator, createGrainRandom } from "./granular-pilot.mjs";
 // Fixed-seed browser synthesis for the pilot presets. State persists across render blocks.
@@ -181,7 +182,7 @@ function createToneFilter(control, rate, initial) {
   const left = cascade(sections);
   const right = cascade(sections);
   let previousBlock = -1, phase = 0;
-  const blockSize = initial?.curves?.filter_cutoff || initial?.curves?.filter_lfo_rate ? 128 : 4096;
+  const blockSize = initial?.smoothGestures || initial?.curves?.filter_cutoff || initial?.curves?.filter_lfo_rate ? 128 : 4096;
   return (pair, frame) => {
     const block = Math.floor(frame / blockSize);
     if ((control.filter_lfo_depth > 0.001 || initial?.catalog) && block !== previousBlock) {
@@ -226,6 +227,7 @@ function createStaticToneFilter(cfg, rate) {
 }
 
 function createLayer(cfg, initial, rate, enableTone = true) {
+  const slew = initial.smoothGestures ? createGestureSlew(cfg, rate) : null;
   const mono = cfg.type === "subtractive";
   const oscillator = mono
     ? createSubtractiveOscillator(cfg, initial, rate)
@@ -265,6 +267,7 @@ function createLayer(cfg, initial, rate, enableTone = true) {
     : null;
 
   function render(frame, time, mix, peaks, index) {
+    slew?.step();
     if (rampRemaining > 0) {
       mixGain += (targetGain - mixGain) / rampRemaining;
       basePan += (targetPan - basePan) / rampRemaining;
@@ -338,6 +341,7 @@ function createLayer(cfg, initial, rate, enableTone = true) {
   return {
     render,
     setMix(control, immediate) {
+      if (slew && !immediate) slew.set(control);
       if (enableTone && !initial.catalog && (filterConfig.filter_type !== control.filter_type || filterConfig.filter_cutoff !== control.filter_cutoff ||
           filterConfig.filter_lfo_rate !== control.filter_lfo_rate || filterConfig.filter_lfo_depth !== control.filter_lfo_depth ||
           filterConfig.filter_lfo_shape !== control.filter_lfo_shape)) {
@@ -474,10 +478,11 @@ function createEnvironment(preset, seed, rate) {
   };
 }
 
-export function createCatalogEngine(snapshot, initial, rate, masterDrive) {
+export function createCatalogEngine(snapshot, initial, rate, masterDrive, variants = []) {
   const { preset, seed } = snapshot.synthesis_constructor;
   const layers = initial.layers.map((layer, i) => ({
     ...layer, catalog: true, duration: preset.duration, live: true,
+    smoothGestures: variants.includes("gestures"), boundedGrains: variants.includes("grains"),
     random: createGrainRandom((seed + i) >>> 0),
     formants: layer.formants?.map(bank => retuneSections(bank, initial.sampleRate, rate)),
   }));

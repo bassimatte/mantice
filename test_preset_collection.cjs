@@ -6,7 +6,7 @@ const fs = require("node:fs/promises");
 const root = new URL(process.env.MANTICE_PAGES_TEST_URL || "http://127.0.0.1:8916/mantice/");
 const presets = [
   ["Slow Beating Study", "Beating", 20],
-  ["Harmonic Lantern", "Brightness", 20],
+  ["Harmonic Lantern", "Brightness", 36],
   ["Tidal Glass", "Motion", 30],
   ["Copper Room", "Distance", 10],
 ];
@@ -25,7 +25,7 @@ const presets = [
     });
     await page.addInitScript(() => localStorage.setItem("mantice_first_breath_complete_v1", "1"));
     await page.goto(root.href);
-    await page.waitForFunction(() => browserPreset && currentParams);
+    await page.waitForFunction(() => browserPreset && currentParams && dspTrialTools);
     const collection = page.getByRole("region", {name: "Drone Studies", exact: true});
     assert.deepEqual(await collection.locator(".preset-item").allTextContents(), presets.map(([name]) => name));
     assert.equal(await collection.locator("..").locator("summary").textContent(), "essentials");

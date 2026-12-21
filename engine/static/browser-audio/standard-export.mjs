@@ -86,12 +86,12 @@ export function loudnessMeter(rate = RATE) {
         if (energy >= 10 ** ((-70 + 0.691) / 10)) energies.push(energy);
       }
     },
-    gain() {
+    gain(maxBoost = 9) {
       if (!energies.length) return 1;
       const mean = values => values.reduce((a, b) => a + b, 0) / values.length;
       const threshold = mean(energies) / 10;
       const lufs = -0.691 + 10 * Math.log10(mean(energies.filter(e => e >= threshold)));
-      return 10 ** (Math.min(9, -18 - lufs) / 20);
+      return 10 ** (Math.min(maxBoost, -18 - lufs) / 20);
     },
   };
 }
