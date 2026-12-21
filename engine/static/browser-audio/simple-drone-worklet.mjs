@@ -1,11 +1,11 @@
-import { createOversampledDrive } from "./live-drive.mjs";
+import { createBassPreservingDrive, createOversampledDrive } from "./live-drive.mjs";
 import { globalEffects } from "./effects.mjs";
 import {
   createCatalogEngine, createBreathingCathedral, createGlacialPressure, createGrainCloud, createSimpleDrone, createTremorCartography,
 } from "./simple-drone.mjs";
 
 class DronePilotProcessor extends AudioWorkletProcessor {
-  constructor({ processorOptions: { snapshot, initial, volume, layerMix, oversampledDrive } }) {
+  constructor({ processorOptions: { snapshot, initial, volume, layerMix, oversampledDrive, trial } }) {
     super();
     const createEngine = initial.catalog ? createCatalogEngine : {
       "Simple Drone": createSimpleDrone,
@@ -15,8 +15,10 @@ class DronePilotProcessor extends AudioWorkletProcessor {
       "Breathing Cathedral": createBreathingCathedral,
     }[snapshot.synthesis_constructor.preset.meta.name];
     const preset = snapshot.synthesis_constructor.preset;
-    if (oversampledDrive && initial.catalog && (preset.saturation > 0 || initial.curves.saturation)) {
-      this.engine = createCatalogEngine(snapshot, initial, sampleRate, createOversampledDrive());
+    if (initial.catalog) {
+      const drive = (oversampledDrive || trial === "drive") && (preset.saturation > 0 || initial.curves.saturation);
+      const processor = drive && (trial === "drive" ? createBassPreservingDrive(sampleRate) : createOversampledDrive());
+      this.engine = createCatalogEngine(snapshot, initial, sampleRate, processor, trial);
     } else {
       this.engine = createEngine(snapshot, initial, sampleRate);
     }

@@ -96,7 +96,7 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
       if (!configs[index].config) throw Error("Unsupported journey step");
     });
     if (stopped) return;
-    if (context) worker.postMessage({plan:{assets, spans, frames, rate}});
+    if (context) worker.postMessage({plan:{assets, spans, frames, rate, bassAware:payload.bassAware}});
     await batch(async index => {
       // Don't let a later grain resample block the first scheduled audio.
       // Short holds and initial crossfades need both voices immediately.
@@ -107,7 +107,7 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
       if (context) worker.postMessage({index, asset});
       else assets[index] = asset;
     });
-    if (!context && !stopped) worker.postMessage({plan:{assets, spans, frames, rate, format:payload.format, hires:payload.hires}, export:true});
+    if (!context && !stopped) worker.postMessage({plan:{assets, spans, frames, rate, bassAware:payload.bassAware, format:payload.format, hires:payload.hires}, export:true});
   }
   let abort, timer;
   try {

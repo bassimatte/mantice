@@ -724,6 +724,7 @@ main {
   border: 1px solid var(--border);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 2.5%, transparent);
 }
+#dsp-damping-row[hidden] { display: none; }
 .card h2 {
   font-size: 10px;
   text-transform: uppercase;
@@ -3165,6 +3166,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
       </div>
       <div class="param-row"><label>Mix</label><input type="range" id="reverb-mix" min="0.0" max="1.0" step="0.05" value="0.30"><span class="value" id="reverb-mix-val">0.30</span></div>
       <div class="param-row"><label>Decay Trim</label><input type="range" id="reverb-decay-trim" min="0.1" max="1.0" step="0.05" value="1.00"><span class="value" id="reverb-decay-trim-val">1.00</span></div>
+      <div class="param-row" id="dsp-damping-row" hidden><label for="dsp-damping">Damping (trial)</label><input type="range" id="dsp-damping" min="0" max="1" step="0.05" value="0.65"><output class="value" id="dsp-damping-value" for="dsp-damping">0.65</output></div>
       <div class="param-row"><label>Pre-Delay</label><input type="range" id="reverb-pre-delay" min="0" max="150" step="1" value="0"><span class="value" id="reverb-pre-delay-val">0 ms</span></div>
       <div class="param-row"><label>Mod Depth</label><input type="range" id="reverb-mod-depth" min="0" max="1" step="0.05" value="0"><span class="value" id="reverb-mod-depth-val">0.00</span></div>
     </div>
@@ -4551,19 +4553,21 @@ function renderPresetGesture(params) {
   slider.oninput = displayValue;
   displayValue();
 
-  slider.onchange = () => {
+  let gestureInProgress = false;
+  const applyGesture = () => {
     const activeLayer = gesture.layer && currentParams.layers.find(l => l.name === gesture.layer && l.type === gesture.type);
     if (gesture.layer && !activeLayer) {
       renderPresetGesture(currentParams);
       return;
     }
-    pushUndo();
+    if (!gestureInProgress) pushUndo();
+    gestureInProgress = true;
     const fraction = Number(slider.value) / 100;
     if (activeLayer) {
       for (const [key, low, high] of gesture.fields) {
         activeLayer[key] = Number((low + fraction * (high - low)).toFixed(3));
       }
-      if (currentParams.layers[activeLayerIdx] === activeLayer) showLayerParams(activeLayer);
+
     } else {
       currentParams.reverb.mix = Math.round(1 + fraction * 10) / 20;
       currentParams.shimmer.wet = Math.round(fraction * 30) / 100;
@@ -4573,6 +4577,19 @@ function renderPresetGesture(params) {
       }
     }
     markDirty();
+  };
+  if (dspTrial === 'gestures' && ['fm', 'granular'].includes(gesture.type)) {
+    slider.oninput = () => {
+      displayValue();
+      applyGesture();
+      if (browserSession?.started) liveReload();
+    };
+  }
+  slider.onchange = () => {
+    applyGesture();
+    gestureInProgress = false;
+    const activeLayer = currentParams.layers[activeLayerIdx];
+    if (activeLayer?.name === gesture.layer) showLayerParams(activeLayer);
   };
 }
 
@@ -8035,6 +8052,10 @@ let browserPreset = null;
 let appVersion;
 let browserSession = null;
 let browserCustomSeed = false;
+const requestedDspTrial = new URLSearchParams(location.search).get('dsp');
+const dspTrial = ['gestures', 'drive', 'reverb', 'grains', 'journey'].includes(requestedDspTrial)
+  ? requestedDspTrial : null;
+let dspTrialTools;
 // Share only metadata between auditions and the editor. Never retain decoded audio here.
 const browserConfigCache = new Map();
 function browserCustomConfig(params) {
@@ -8093,7 +8114,7 @@ const browserEditChoices = {
   filter_type: ['off', 'lp', 'hp', 'bp', 'comb'], filter_lfo_shape: ['sine', 'triangle', 'square'],
 };
 
-function browserVoicePlan(params, selected = browserPreset, forExport = false, oversampledDrive = false) {
+function browserVoicePlan(params, selected = browserPreset, forExport = false, oversampledDrive = false, trial) {
   const { base, live, id } = selected;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const inRange = (v, [min, max, integer]) => Number.isFinite(v) && v >= min && v <= max && (!integer || Number.isInteger(v));
@@ -8167,7 +8188,7 @@ function browserVoicePlan(params, selected = browserPreset, forExport = false, o
         target.quadrant = value.quadrant;
         target.trajectory_x = value.trajectory_x;
       } else return null;
-      changes.push([i, key, value]);
+      if (!(trial === 'gestures' && dspTrialTools.canSlewGesture(layer, key))) changes.push([i, key, value]);
     }
     if (target?.type === 'granular') {
       config.initial.layers[i].pitchRatio *= target.root / live.preset.layers[i].root *
@@ -8175,8 +8196,15 @@ function browserVoicePlan(params, selected = browserPreset, forExport = false, o
     }
     if (target && target.filter_type !== 'formant') delete config.initial.layers[i].formants;
   }
+  if (trial === 'gestures' && config) {
+    for (const [i, layer] of params.layers.entries()) {
+      for (const key of Object.keys(dspTrialTools.GESTURE_FIELDS)) {
+        if (dspTrialTools.canSlewGesture(layer, key)) mix[i][key] = layer[key];
+      }
+    }
+  }
   // Keep the calibrated pilot and its in-place filter ramps for simple tone edits.
-  if (!forExport && id && changes.every(([, field]) => typeof field === 'string' && field.startsWith('filter_')) &&
+  if (!trial && !forExport && id && changes.every(([, field]) => typeof field === 'string' && field.startsWith('filter_')) &&
       mix.every(c => ['off', 'lp', 'hp'].includes(c.filter_type))) {
     const preset = config?.preset;
     if (oversampledDrive && (preset?.saturation > 0 || preset?.automation?.saturation?.enabled)) {
@@ -8189,7 +8217,13 @@ function browserVoicePlan(params, selected = browserPreset, forExport = false, o
 
 function currentBrowserPlan(params) {
   if (!browserPreset || browserPreset.params !== currentParams || browserPreset.path !== currentPresetPath) return null;
-  return browserVoicePlan(params, browserPreset, false, browserSession?.oversampledDrive);
+  const trial = browserSession?.trial;
+  const plan = browserVoicePlan(params, browserPreset, false, browserSession?.oversampledDrive, trial);
+  if (plan && trial === 'reverb') {
+    plan.damping = $('dsp-damping').valueAsNumber;
+    plan.key += '/damping:' + plan.damping;
+  }
+  return plan;
 }
 
 function eligibleBrowserPreset(params = collectParams()) {
@@ -8362,7 +8396,12 @@ async function doBrowserPreview(preset, requestedSeed) {
       preset.live = config;
     }
 
-    session.oversampledDrive = version?.liveMasterDrive === "4x";
+    if (dspTrial === 'gestures') {
+      dspTrialTools = await import('./browser-audio/dsp-trials.mjs');
+      if (!active()) return;
+    }
+    session.trial = dspTrial;
+    session.oversampledDrive = dspTrial === 'drive' || version?.liveMasterDrive === "4x";
     const initialPlan = currentBrowserPlan(collectParams());
     function started() {
       if (!active() || session.started) return;
@@ -8387,7 +8426,7 @@ async function doBrowserPreview(preset, requestedSeed) {
     }
     session.voice = module.createEditableVoice(context, preset.id, analyser, {
       active, failed: failPlayback, started, meters, crossfade: () => Number($('live-xfade').value),
-    }, requestedSeed ?? initialPlan?.referenceSeed, {oversampledDrive: session.oversampledDrive});
+    }, requestedSeed ?? initialPlan?.referenceSeed, {oversampledDrive: session.oversampledDrive, trial: session.trial});
     session.voice.update(initialPlan);
     if (!active()) return;
 
@@ -11567,6 +11606,13 @@ function init() {
   initParamSliderUX();
 
   // Show only a version reported by the running service.
+  if (dspTrial === 'reverb') {
+    const row = $('dsp-damping-row');
+    row.hidden = false;
+    const damping = $('dsp-damping');
+    damping.addEventListener('input', () => { $('dsp-damping-value').value = damping.value; });
+    damping.addEventListener('change', () => liveReload());
+  }
   appVersion = api('/api/version', {signal: AbortSignal.timeout?.(4000)});
   appVersion.then(version => {
     errorMonitor.start(version);
@@ -12214,6 +12260,7 @@ function _journeyPayload(preview) {
     hires: $('hires-toggle').dataset.state === '1',
     seed: locked ? input : currentSeed,
     preview: !!preview,
+    bassAware: dspTrial === 'journey',
   };
 }
 

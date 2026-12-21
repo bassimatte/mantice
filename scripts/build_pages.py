@@ -86,8 +86,8 @@ def build(out: Path, share_origin: str) -> None:
     for path in tracked("docs"):
         copy_file(path, out / path.relative_to(ROOT / "docs"))
     modules = ROOT / "engine/static/browser-audio"
-    for path in modules.glob("*.mjs"):
-        if (ROOT / "docs/browser-audio" / path.name).is_file():
+    for path in modules.iterdir():
+        if path.suffix in {".mjs", ".html"}:
             copy_file(path, out / "browser-audio" / path.name)
     index = (ROOT / "engine/static/index.html").read_text(encoding="utf-8")
     config = json.dumps({"shareOrigin": share_origin})
