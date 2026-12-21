@@ -2112,6 +2112,16 @@ button:disabled {
   padding:2px 6px; font-size:10px; border-radius:3px; flex:1;
 }
 </style>
+<script>
+const tidalGlassPreview = new URLSearchParams(location.search).get('view') === 'tidal-glass';
+if (tidalGlassPreview) {
+  document.documentElement.classList.add('tidal-glass-preview');
+  const styles = document.createElement('link');
+  styles.rel = 'stylesheet';
+  styles.href = './browser-audio/tidal-glass-preview.css';
+  document.head.append(styles);
+}
+</script>
 </head>
 <body>
 <dialog id="problem-dialog" aria-labelledby="problem-title">
@@ -3026,12 +3036,13 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
   </section>
 
   <!-- Visualizer -->
-  <div class="card">
+  <div class="card" id="play-visualizer">
     <h2>Visualizer</h2>
     <div class="visualizer-container">
-      <canvas id="aurora-canvas"></canvas>
+      <canvas id="aurora-canvas" aria-label="Live audio visualization"></canvas>
       <canvas id="spectrum-canvas"></canvas>
     </div>
+    <a id="tidal-preview-exit" href="./" hidden>Back to Mantice</a>
   </div>
 
   <!-- Layer Parameters -->
@@ -4302,9 +4313,8 @@ async function loadPresetList() {
 
   // Load default preset on first load
   if (allPresets.length && !currentParams) {
-    const isMobile = window.innerWidth <= 768;
-    const defaultName = 'Magnetic Tape';
-    const defaultPreset = allPresets.find(p => p.name === defaultName) || allPresets[0];
+    const featuredPreset = tidalGlassPreview && allPresets.find(p => isCollectionPreset(p.path, 'Tidal Glass'));
+    const defaultPreset = featuredPreset || allPresets.find(p => p.name === 'Magnetic Tape') || allPresets[0];
     loadPreset(
       defaultPreset.path,
       document.querySelector(`.preset-item[data-path="${defaultPreset.path}"]`),
@@ -4538,7 +4548,11 @@ function renderPresetGesture(params) {
   }
   $('preset-gesture-label').textContent = gesture.label;
   $('preset-gesture-hint').textContent = gesture.hint;
-  const displayValue = () => { $('preset-gesture-value').textContent = slider.value + '%'; };
+  const displayValue = () => {
+    const percent = slider.value + '%';
+    $('preset-gesture-value').textContent = percent;
+    if (tidalGlassPreview) slider.style.setProperty('--gesture-level', percent);
+  };
   slider.oninput = displayValue;
   displayValue();
 
@@ -7090,7 +7104,7 @@ function drawAurora() {
   globalAmp = globalAmp / (bufLen * 255);
 
   // Draw global ribbon first (background, wide, dim)
-  drawOneRibbon(ctx, W, H, H * 0.5, globalAmp * 0.8, AURORA_GLOBAL_COLOR, 99, numLayers + 1, 0.2, 0.8);
+  drawOneRibbon(ctx, W, H, H * 0.5, globalAmp * 0.8, tidalGlassPreview ? [58, 122, 114] : AURORA_GLOBAL_COLOR, 99, numLayers + 1, 0.2, 0.8);
 
   // Draw per-layer ribbons
   if (numLayers > 0) {
@@ -7101,7 +7115,7 @@ function drawAurora() {
       const baseY = H * (0.12 + (idx + 1) * spacing);
       const speed = 0.35 + idx * 0.12;
       const freq = 1.2 + idx * 0.25;
-      drawOneRibbon(ctx, W, H, baseY, amp, layer.color, idx, numLayers, speed, freq);
+      drawOneRibbon(ctx, W, H, baseY, amp, tidalGlassPreview ? (idx === 0 ? [101, 151, 145] : [151, 216, 199]) : layer.color, idx, numLayers, speed, freq);
     }
   }
 
@@ -11588,11 +11602,12 @@ function initFirstGuide() {
   });
 
   const isSharedLink = window.location.hash.includes('shared=');
-  if (!firstGuideWasCompleted() && !isSharedLink) setTimeout(openFirstGuide, 700);
+  if (!firstGuideWasCompleted() && !isSharedLink && !tidalGlassPreview) setTimeout(openFirstGuide, 700);
 }
 
 function init() {
   initMonitorVolume();
+  if (tidalGlassPreview) $('tidal-preview-exit').hidden = false;
   loadPresetList();
   initGenerationHistory();
   initParamSliderUX();

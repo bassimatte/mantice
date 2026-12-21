@@ -821,3 +821,9 @@ Chromium verified the corrected Brightness sweep without restarting its live voi
 Plan to move the existing Play, Stop, monitoring volume, preset name and signature control into a compact panel above the visualizer. Add an Edit action that opens and focuses Layers without affecting playback, and verify that the panel is usable at phone widths. Release this layout to dev only.
 
 The dev panel keeps the preset name, live controls, monitoring level, signature slider and status together. Edit opens and focuses Layers while playback continues. The mobile Presets drawer closes after a selection, and the panel shows the Journey title when Morphing is active. Chromium passed real control interaction at 1280, 390 and 320 px, including live Motion, scroll and focus into Layers, preset switching, and Night Crossing. The static Pages suite also passed. Push this layout to dev and verify the hosted panel. The separate production DSP release is live at 0812615.
+
+### Mobile Tidal Glass visual preview
+
+Plan to add an opt-in dev preview that opens Tidal Glass directly. Restyle the existing playback controls, Motion slider and live visualizer with a charcoal surface, warm title typography and a restrained sea-glass accent. Keep the existing editor and standard app route available. Verify the look and playback on narrow viewports before pushing dev.
+
+The opt-in `?view=tidal-glass` screen opens the preset without autoplay and uses the existing transport, Motion gesture, Layers editor, and the audio-reactive visualizer. Chromium verified all controls and the return to ordinary Mantice at 320, 390, and 1280 px. Reviewed the playing screen at 390 px and removed duplicate slider markers from the preview. Next, push dev and verify the hosted URL and the unchanged main ref.
