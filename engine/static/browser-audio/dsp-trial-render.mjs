@@ -78,7 +78,7 @@ function engineFor(asset, trial, overrides = {}, layerChange) {
   const snapshot = {synthesis_constructor:{preset, seed}};
   const drive = preset.saturation || asset.state.curves.saturation
     ? (trial === "drive" ? createBassPreservingDrive(rate) : createOversampledDrive()) : null;
-  const engine = createCatalogEngine(snapshot, asset.state, rate, drive, trial);
+  const engine = createCatalogEngine(snapshot, asset.state, rate, drive, trial ? [trial] : []);
   engine.setMix(asset.mix, true);
   return engine;
 }

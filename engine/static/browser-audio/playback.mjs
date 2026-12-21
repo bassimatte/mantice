@@ -157,7 +157,7 @@ function getAssets(presetId) {
 
 // A session owns all active, loading and fading voices. No decoded catalog assets
 // survive Stop, and a late worklet callback cannot resurrect a superseded edit.
-export function createEditableVoice(context, presetId, destination, callbacks, requestedSeed, {oversampledDrive = false, trial} = {}) {
+export function createEditableVoice(context, presetId, destination, callbacks, requestedSeed, {oversampledDrive = false, variants = []} = {}) {
   const cache = { module: context.audioWorklet.addModule(workletUrl) };
   const voices = new Set();
   let current, pending, seed = requestedSeed;
@@ -203,7 +203,7 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
         meters: peaks => { if (active(slot) && current === slot) callbacks.meters?.(peaks); },
         started: () => ready(slot),
         failed: () => failed(slot),
-      }, seed, config, cache, oversampledDrive, trial, slot.damping);
+      }, seed, config, cache, oversampledDrive, variants, slot.damping);
       if (!active(slot)) {
         slot.voice?.stop();
         return;
@@ -240,7 +240,7 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
   };
 }
 
-async function startBrowserVoice(context, presetId, destination, callbacks, requestedSeed, config, cache, oversampledDrive, trial, damping) {
+async function startBrowserVoice(context, presetId, destination, callbacks, requestedSeed, config, cache, oversampledDrive, variants, damping) {
   const [assets] = await Promise.all([
     config ? prepareCatalog(config, requestedSeed ?? config.preset.seed ?? 42, context.sampleRate, cache)
       : getAssets(presetId),
@@ -270,7 +270,7 @@ async function startBrowserVoice(context, presetId, destination, callbacks, requ
   const { impulse } = assets;
   let { snapshot } = assets;
   let decoded = impulse ? await matchImpulseRate(context, impulse) : null;
-  if (decoded && trial === "reverb" && damping !== 0) decoded = dampLiveImpulse(context, decoded, damping);
+  if (decoded && variants.includes("reverb") && damping !== 0) decoded = dampLiveImpulse(context, decoded, damping);
   if (!callbacks.active()) return null;
   const { originalSamples, ...prepared } = state;
   let processorState = originalSamples && context.sampleRate < initial.sampleRate
@@ -297,7 +297,7 @@ async function startBrowserVoice(context, presetId, destination, callbacks, requ
   const node = new AudioWorkletNode(context, "mantice-drone-pilot", {
     numberOfInputs: 0,
     outputChannelCount: [2],
-    processorOptions: { snapshot, initial: processorState, volume: 1, layerMix, oversampledDrive, trial },
+    processorOptions: { snapshot, initial: processorState, volume: 1, layerMix, oversampledDrive, variants },
   });
   let nodes = [];
   function stop() {

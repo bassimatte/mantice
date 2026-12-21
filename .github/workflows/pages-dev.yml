@@ -24,7 +24,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-server.txt
       - run: python -m pip install -r requirements-server.txt
-      - run: python scripts/build_pages.py --out pages-site --share-origin https://mantice-dev-production.up.railway.app
+      - run: python scripts/build_pages.py --branch dev --out pages-site --share-origin https://mantice-dev-production.up.railway.app
       - uses: actions/upload-artifact@v4
         with:
           name: mantice-pages-dev

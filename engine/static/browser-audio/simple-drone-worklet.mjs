@@ -5,7 +5,7 @@ import {
 } from "./simple-drone.mjs";
 
 class DronePilotProcessor extends AudioWorkletProcessor {
-  constructor({ processorOptions: { snapshot, initial, volume, layerMix, oversampledDrive, trial } }) {
+  constructor({ processorOptions: { snapshot, initial, volume, layerMix, oversampledDrive, variants = [] } }) {
     super();
     const createEngine = initial.catalog ? createCatalogEngine : {
       "Simple Drone": createSimpleDrone,
@@ -16,9 +16,10 @@ class DronePilotProcessor extends AudioWorkletProcessor {
     }[snapshot.synthesis_constructor.preset.meta.name];
     const preset = snapshot.synthesis_constructor.preset;
     if (initial.catalog) {
-      const drive = (oversampledDrive || trial === "drive") && (preset.saturation > 0 || initial.curves.saturation);
-      const processor = drive && (trial === "drive" ? createBassPreservingDrive(sampleRate) : createOversampledDrive());
-      this.engine = createCatalogEngine(snapshot, initial, sampleRate, processor, trial);
+      const splitDrive = variants.includes("drive");
+      const drive = (oversampledDrive || splitDrive) && (preset.saturation > 0 || initial.curves.saturation);
+      const processor = drive && (splitDrive ? createBassPreservingDrive(sampleRate) : createOversampledDrive());
+      this.engine = createCatalogEngine(snapshot, initial, sampleRate, processor, variants);
     } else {
       this.engine = createEngine(snapshot, initial, sampleRate);
     }

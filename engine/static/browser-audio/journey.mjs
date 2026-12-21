@@ -1,3 +1,4 @@
+import { createBassPreservingDrive } from "./live-drive.mjs";
 import { createBassFadeCompensation } from "./dsp-trials.mjs";
 import { curveAt, earlyImpulse, globalEffects } from "./effects.mjs";
 import { createEncoder } from "./encoder.mjs";
@@ -64,7 +65,7 @@ function wetPath(channel, reverb, rate) {
   };
 }
 
-function voice({snapshot, state, mix, impulse}, span, rate, bassAware) {
+function voice({snapshot, state, mix, impulse}, span, rate, bassAware, variants) {
   // A repeated preset gets fresh automation and DSP state.
   const preset = structuredClone(snapshot.synthesis_constructor.preset);
   const duration = span.end - span.start;
@@ -82,9 +83,11 @@ function voice({snapshot, state, mix, impulse}, span, rate, bassAware) {
     }
     return {...layer, curves};
   });
+  const drive = variants.includes("drive") && (preset.saturation || state.curves.saturation)
+    ? createBassPreservingDrive(rate) : undefined;
   const engine = createCatalogEngine({
     synthesis_constructor: {...snapshot.synthesis_constructor, preset},
-  }, {...state, layers}, rate);
+  }, {...state, layers}, rate, drive, variants);
   engine.setMix(mix, true);
   const post = globalEffects(preset, rate, state.curves.shimmer_wet);
   const effects = impulse?.map(channel => wetPath(channel, preset.reverb, rate));
@@ -148,7 +151,7 @@ function voice({snapshot, state, mix, impulse}, span, rate, bassAware) {
   };
 }
 
-export function* blocks({assets, spans, frames, rate, bassAware = false}) {
+export function* blocks({assets, spans, frames, rate, bassAware = false, variants = []}) {
   const active = new Map();
   const compensate = bassAware && createBassFadeCompensation(rate);
   let next = 0;
@@ -161,7 +164,7 @@ export function* blocks({assets, spans, frames, rate, bassAware = false}) {
     };
     while (next < spans.length && spans[next].start < offset + length) {
       const span = spans[next++];
-      if (span.end > span.start) active.set(span, voice(assets[span.index], span, rate, bassAware));
+      if (span.end > span.start) active.set(span, voice(assets[span.index], span, rate, bassAware, variants));
     }
     for (const [span, render] of active) {
       render(output, offset, bass);

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { convolver, exportStandard } from "./engine/static/browser-audio/standard-export.mjs";
 import { filters } from "./engine/static/browser-audio/export-filters.mjs";
 import { createBassPreservingDrive, createOversampledDrive } from "./engine/static/browser-audio/live-drive.mjs";
-import { createBassFadeCompensation, createBoundedGrainScan, createGestureSlew, dampLateImpulse } from "./engine/static/browser-audio/dsp-trials.mjs";
+import { createBassFadeCompensation, createBoundedGrainScan, createGestureSlew, dampLateImpulse, resolveDspVariants } from "./engine/static/browser-audio/dsp-trials.mjs";
 import { createCatalogEngine, encodePilotWav, saturate, wavHeader } from "./engine/static/browser-audio/simple-drone.mjs";
 
 const fixture = name => JSON.parse(readFileSync(new URL(
@@ -166,4 +166,12 @@ test("drive alternatives share a bypass delay and Journey correction stays bound
   for (let i = 0; i < 24000; i++) compensate(1, 1, 0.2, 1);
   const correction = compensate(1, 1, 0.2, 1);
   assert.ok(correction > 0.2 && correction <= 0.42);
+});
+
+
+test("the dev DSP profile combines the candidates while comparison overrides stay isolated", () => {
+  assert.deepEqual(resolveDspVariants(null, "combined"), ["gestures", "drive", "reverb", "grains", "journey"]);
+  assert.deepEqual(resolveDspVariants("stock", "combined"), []);
+  assert.deepEqual(resolveDspVariants("drive", "combined"), ["drive"]);
+  assert.deepEqual(resolveDspVariants(null), []);
 });

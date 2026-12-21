@@ -25,7 +25,7 @@ async function setup() {
     element("p", trial.hint, row);
     const switches = element("div", "", row);
     switches.className = "switches";
-    const buttons = ["A · Current", "B · " + versions[trial.mode]].map(label => element("button", label, switches));
+    const buttons = ["A · Reference", "B · " + versions[trial.mode]].map(label => element("button", label, switches));
     const player = element("audio", "", row);
     player.controls = true;
     player.preload = "none";
@@ -34,7 +34,7 @@ async function setup() {
     const status = element("div", "", row);
     status.className = "status";
     status.setAttribute("role", "status");
-    const link = element("a", "Try B live in Mantice", row);
+    const link = element("a", "Try this change on its own", row);
     link.href = "../?dsp=" + trial.mode;
     const cached = manifest?.[trial.id];
     let sources = cached && ["a", "b"].map(side => "./dsp-audio/" + trial.id + "-" + side + ".wav");

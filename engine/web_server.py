@@ -610,6 +610,7 @@ async def get_version():
     version = {"sha": sha, "repo": "https://github.com/bassimatte/mantice"}
     if GITHUB_BRANCH == "dev":
         version["liveMasterDrive"] = "4x"
+        version["dspProfile"] = "combined"
     # Only a public Sentry SaaS browser key may reach the client.
     dsn = os.environ.get("MANTICE_SENTRY_DSN", "").strip()
     if GITHUB_BRANCH == "dev" and re.fullmatch(

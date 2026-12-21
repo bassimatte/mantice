@@ -1,3 +1,11 @@
+const VARIANTS = ["gestures", "drive", "reverb", "grains", "journey"];
+
+export function resolveDspVariants(requested, profile) {
+  if (requested === "stock") return [];
+  if (VARIANTS.includes(requested)) return [requested];
+  return profile === "combined" ? [...VARIANTS] : [];
+}
+
 export const GESTURE_FIELDS = {
   fm_index: [0, 20],
   filter_cutoff: [20, 20000],

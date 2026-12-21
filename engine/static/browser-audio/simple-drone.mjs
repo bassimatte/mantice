@@ -478,11 +478,11 @@ function createEnvironment(preset, seed, rate) {
   };
 }
 
-export function createCatalogEngine(snapshot, initial, rate, masterDrive, trial) {
+export function createCatalogEngine(snapshot, initial, rate, masterDrive, variants = []) {
   const { preset, seed } = snapshot.synthesis_constructor;
   const layers = initial.layers.map((layer, i) => ({
     ...layer, catalog: true, duration: preset.duration, live: true,
-    smoothGestures: trial === "gestures", boundedGrains: trial === "grains",
+    smoothGestures: variants.includes("gestures"), boundedGrains: variants.includes("grains"),
     random: createGrainRandom((seed + i) >>> 0),
     formants: layer.formants?.map(bank => retuneSections(bank, initial.sampleRate, rate)),
   }));

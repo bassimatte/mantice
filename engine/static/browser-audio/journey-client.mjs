@@ -1,3 +1,4 @@
+import { dampLateImpulse } from "./dsp-trials.mjs";
 import { assetUrl } from "./asset-url.mjs";
 import { prepareCatalog } from "./catalog.mjs";
 import { prepareLiveImpulse, matchImpulseRate } from "./playback.mjs";
@@ -58,6 +59,9 @@ async function impulseFor(reverb, sampleRate, signal) {
 // completed AudioBufferSources so suspended tabs cannot accumulate a full render.
 export async function runJourney(payload, resolveStep, signal, callbacks, context, output) {
   const rate = context?.sampleRate ?? 48000;
+  const variants = payload.variants ?? [];
+  const bassAware = variants.includes("journey");
+  const damping = variants.includes("reverb") ? payload.damping : 0;
   const {spans, frames} = timeline(payload.steps, payload.loop, rate);
   signal.throwIfAborted();
   const worker = new Worker(new URL("./journey-worker.mjs", import.meta.url), {type: "module"});
@@ -71,8 +75,10 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
     const reverb = config.preset.reverb;
     const decayCurve = config.preset.automation?.reverb_decay_trim?.enabled;
     const key = reverb?.enabled && JSON.stringify([reverb.space, reverb.decay_trim, Boolean(decayCurve)]);
-    if (key && !impulses.has(key)) impulses.set(key, impulseFor(
-      decayCurve ? {...reverb, decay_trim: 1} : reverb, rate, signal));
+    if (key && !impulses.has(key)) {
+      impulses.set(key, impulseFor(decayCurve ? {...reverb, decay_trim: 1} : reverb, rate, signal)
+        .then(channels => damping ? channels.map(channel => dampLateImpulse(channel, rate, damping)) : channels));
+    }
     const [{snapshot, state}, impulse] = await Promise.all([
       prepareCatalog(config, payload.seed, rate), key ? impulses.get(key) : null,
     ]);
@@ -96,7 +102,7 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
       if (!configs[index].config) throw Error("Unsupported journey step");
     });
     if (stopped) return;
-    if (context) worker.postMessage({plan:{assets, spans, frames, rate, bassAware:payload.bassAware}});
+    if (context) worker.postMessage({plan:{assets, spans, frames, rate, bassAware, variants}});
     await batch(async index => {
       // Don't let a later grain resample block the first scheduled audio.
       // Short holds and initial crossfades need both voices immediately.
@@ -107,7 +113,7 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
       if (context) worker.postMessage({index, asset});
       else assets[index] = asset;
     });
-    if (!context && !stopped) worker.postMessage({plan:{assets, spans, frames, rate, bassAware:payload.bassAware, format:payload.format, hires:payload.hires}, export:true});
+    if (!context && !stopped) worker.postMessage({plan:{assets, spans, frames, rate, bassAware, variants, format:payload.format, hires:payload.hires}, export:true});
   }
   let abort, timer;
   try {
