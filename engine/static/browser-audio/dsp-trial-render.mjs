@@ -1,7 +1,7 @@
 import { globalEffects } from "./effects.mjs";
 import { assetUrl } from "./asset-url.mjs";
 import { prepareCatalog } from "./catalog.mjs";
-import { dampLateImpulse } from "./dsp-trials.mjs";
+import { dampLateImpulse, lanternBrightness } from "./dsp-trials.mjs";
 import { blocks, timeline } from "./journey.mjs";
 import { createBassPreservingDrive, createOversampledDrive } from "./live-drive.mjs";
 import { matchImpulseRate, prepareLiveImpulse } from "./playback.mjs";
@@ -79,7 +79,7 @@ function engineFor(asset, trial, overrides = {}, layerChange) {
   const drive = preset.saturation || asset.state.curves.saturation
     ? (trial === "drive" ? createBassPreservingDrive(rate) : createOversampledDrive()) : null;
   const engine = createCatalogEngine(snapshot, asset.state, rate, drive, trial ? [trial] : []);
-  engine.setMix(asset.mix, true);
+  engine.setMix(layerChange ? asset.mix.map((layer, i) => i === layerChange.index ? {...layer, ...layerChange.values} : layer) : asset.mix, true);
   return engine;
 }
 
@@ -93,7 +93,7 @@ function renderSweep(asset, candidate, name) {
   for (let offset = 0; offset < output[0].length; offset += hop) {
     const t = offset / rate;
     const value = t < 2 ? 0.18 : 0.55 - 0.42 * Math.cos((t - 2) * Math.PI / 1.65);
-    const values = grain ? {position_chaos:0.6 * value, scatter:0.06 + 0.6 * value} : {fm_index:0.05 + 1.35 * value};
+    const values = grain ? {position_chaos:0.6 * value, scatter:0.06 + 0.6 * value} : lanternBrightness(value);
     const target = output.map(channel => channel.subarray(offset, offset + hop));
     if (smooth) {
       const mix = asset.mix.map((layer, i) => i === index ? {...layer, ...values} : layer);

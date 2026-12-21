@@ -6,6 +6,21 @@ export function resolveDspVariants(requested, profile) {
   return profile === "combined" ? [...VARIANTS] : [];
 }
 
+const LANTERN_MIN_INDEX = 0.05;
+const LANTERN_INDEX_RANGE = 3.15;
+const LANTERN_CURVE = 2.4;
+
+export function lanternBrightness(amount) {
+  return {
+    fm_index: Number((LANTERN_MIN_INDEX + LANTERN_INDEX_RANGE * amount ** LANTERN_CURVE).toFixed(3)),
+    volume_db: Number((-18 + 21 * amount ** 0.4).toFixed(2)),
+  };
+}
+
+export function lanternBrightnessPosition(index) {
+  return Math.min(1, Math.max(0, (index - LANTERN_MIN_INDEX) / LANTERN_INDEX_RANGE)) ** (1 / LANTERN_CURVE);
+}
+
 export const GESTURE_FIELDS = {
   fm_index: [0, 20],
   filter_cutoff: [20, 20000],

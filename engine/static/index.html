@@ -428,6 +428,9 @@ aside h3 {
 }
 .preset-category summary::-webkit-details-marker { display: none; }
 .preset-category summary:hover { color: var(--accent); }
+.preset-collection { margin: 4px 8px 8px 20px; border-left: 1px solid var(--border); }
+.preset-collection h3 { margin: 0; padding: 4px 8px; font-size: 11px; }
+.preset-collection-link { display: block; padding: 4px 8px; color: var(--accent); font-size: 10px; }
 .preset-item {
   padding: 3px 12px 3px 20px;
   font-size: 10px;
@@ -3358,7 +3361,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
 
   <!-- Morphing (Preset Journey) -->
   <div class="card card-collapsible collapsed" id="journey-card">
-    <h2>Morphing <span id="journey-duration-badge" style="font-size:10px;color:var(--accent);font-weight:normal;margin-left:4px"></span></h2>
+    <h2 tabindex="-1">Morphing <span id="journey-duration-badge" style="font-size:10px;color:var(--accent);font-weight:normal;margin-left:4px"></span></h2>
     <div id="journey-body"></div>
   </div>
 
@@ -4381,12 +4384,23 @@ function renderPresetList() {
 
   function renderOfficialSection(list) {
     if (!list.length) return '';
-    const groups = groupByCategory(list);
-    const inner = Object.entries(groups).map(([cat, items]) => `
-      <details class="preset-category" open>
+    const renderItem = p => `<div class="preset-item" data-path="${escapeGalleryText(p.path)}" title="${escapeGalleryText((p.tags||[]).join(', '))}">${escapeGalleryText(p.name)}</div>`;
+    const inner = Object.entries(groupByCategory(list)).map(([cat, items]) => {
+      const studies = cat === 'essentials'
+        ? Object.keys(FACTORY_PRESET_GESTURES).map(name => items.find(p => isCollectionPreset(p.path, name))).filter(Boolean)
+        : [];
+      const collection = studies.length ? `
+        <section class="preset-collection" aria-labelledby="drone-studies-heading">
+          <h3 id="drone-studies-heading">Drone Studies</h3>
+          ${studies.map(renderItem).join('')}
+          <a class="preset-collection-link" id="drone-studies-journey" href="#journey-card">Open Night Crossing in Morphing</a>
+        </section>` : '';
+      return `<details class="preset-category" open>
         <summary>${escapeGalleryText(cat)}</summary>
-        ${items.map(p => `<div class="preset-item" data-path="${escapeGalleryText(p.path)}" title="${escapeGalleryText((p.tags||[]).join(', '))}">${escapeGalleryText(p.name)}</div>`).join('')}
-      </details>`).join('');
+        ${collection}
+        ${items.filter(p => !studies.includes(p)).map(renderItem).join('')}
+      </details>`;
+    }).join('');
     return `<details class="preset-source-section" open>
       <summary class="preset-source-header">Official</summary>${inner}
     </details>`;
@@ -4464,6 +4478,7 @@ function renderPresetList() {
   }
 
   // Official presets — load via API path
+  $('drone-studies-journey')?.addEventListener('click', openNightCrossing);
   container.querySelectorAll('.preset-item[data-path]').forEach(el => {
     el.addEventListener('click', () => loadPreset(el.dataset.path, el));
   });
@@ -4511,10 +4526,10 @@ const FACTORY_PRESET_GESTURES = {
   },
   'Harmonic Lantern': {
     label: 'Brightness',
-    hint: 'Bring the FM overtones forward above the low drone.',
+    hint: 'Sweep from a soft low D to a brighter layer of ringing FM overtones.',
     layer: 'Lantern Overtones',
     type: 'fm',
-    fields: [['fm_index', 0.05, 1.4]],
+    brightness: true,
   },
   'Tidal Glass': {
     label: 'Motion',
@@ -4539,14 +4554,17 @@ function renderPresetGesture(params) {
     .find(([name]) => isCollectionPreset(currentPresetPath, name))?.[1];
   const layer = gesture?.layer && params.layers.find(l => l.name === gesture.layer && l.type === gesture.type);
   const card = $('preset-gesture');
-  card.hidden = !gesture || (Boolean(gesture.layer) && !layer);
+  card.hidden = !gesture || (Boolean(gesture.layer) && !layer) || (gesture.brightness && !dspTrialTools);
   const slider = $('preset-gesture-slider');
   slider.onchange = null;
   if (card.hidden) return;
 
-  const [field, min, max] = layer ? gesture.fields[0] : ['wet', 0, 0.3];
-  const value = (layer || params.shimmer)[field];
-  slider.value = Math.round(100 * (value - min) / (max - min));
+  if (gesture.brightness) {
+    slider.value = Math.round(100 * dspTrialTools.lanternBrightnessPosition(layer.fm_index));
+  } else {
+    const [field, min, max] = layer ? gesture.fields[0] : ['wet', 0, 0.3];
+    slider.value = Math.round(100 * ((layer || params.shimmer)[field] - min) / (max - min));
+  }
   $('preset-gesture-label').textContent = gesture.label;
   $('preset-gesture-hint').textContent = gesture.hint;
   const displayValue = () => { $('preset-gesture-value').textContent = slider.value + '%'; };
@@ -4563,7 +4581,9 @@ function renderPresetGesture(params) {
     if (!gestureInProgress) pushUndo();
     gestureInProgress = true;
     const fraction = Number(slider.value) / 100;
-    if (activeLayer) {
+    if (gesture.brightness) {
+      Object.assign(activeLayer, dspTrialTools.lanternBrightness(fraction));
+    } else if (activeLayer) {
       for (const [key, low, high] of gesture.fields) {
         activeLayer[key] = Number((low + fraction * (high - low)).toFixed(3));
       }
@@ -10869,9 +10889,22 @@ async function applyCollectionJourney(tpl) {
     renderJourneyCard();
     renderAutomationCard();
     setStatus(tpl.name + ' is ready to preview');
+    return true;
   } catch (error) {
     setStatus(error.message);
   }
+}
+
+async function openNightCrossing(event) {
+  event.preventDefault();
+  const template = MORPH_TEMPLATES.find(tpl => tpl.name === 'Night Crossing');
+  if (!await applyCollectionJourney(template)) return;
+  document.querySelector('aside')?.classList.remove('sidebar-open');
+  $('sidebar-backdrop')?.classList.remove('open');
+  const card = $('journey-card');
+  card.classList.remove('collapsed');
+  card.querySelector('h2').focus({preventScroll: true});
+  card.scrollIntoView({block: 'start'});
 }
 
 /**

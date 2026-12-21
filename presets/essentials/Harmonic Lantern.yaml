@@ -31,10 +31,12 @@ layers:
 - name: Lantern Overtones
   enabled: true
   type: fm
+  band: mid
+  volume_db: -4
   synthesis: {root: 146.8324, voices: 3, ratios: [2.0, 3.0, 4.0]}
   fm: {ratios: [1.0, 2.0], index: 0.32}
   harmonics: 2
   harmonic_decay: 0.25
   noise_amount: 0
-  dynamics: {amp_min: 0.015, amp_max: 0.028, drift: 0.012, volume_db: -4}
+  dynamics: {amp_min: 0.015, amp_max: 0.028, drift: 0.012}
   spatial_motion: {quadrant: center, speed: 0.018, trajectory_x: drift, trajectory_y: none}
