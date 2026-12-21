@@ -157,27 +157,57 @@ header {
   border-bottom: 1px solid var(--border);
   gap: 12px;
   position: relative;
+  z-index: 20;
 }
 .header-brand {
   display: flex;
   align-items: baseline;
   gap: 8px;
 }
-.header-transport {
+.header-brand { flex: 1; }
+#play-panel {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: grid;
+  gap: 7px;
+  flex: none;
+  padding: 9px 12px;
+}
+.play-heading, .play-controls {
   display: flex;
   align-items: center;
   gap: 8px;
-  position: absolute;
-  left: calc(220px + (100% - 220px) / 2);
-  transform: translateX(-50%);
+  min-width: 0;
 }
+.play-heading { justify-content: space-between; }
+.play-controls { flex-wrap: wrap; }
+.play-controls .transport-btn {
+  width: auto;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.play-controls .transport-btn, #btn-edit-preset {
+  min-height: 34px;
+  padding: 0 10px;
+}
+#btn-edit-preset { flex: none; width: auto; }
+#play-panel .monitor-volume { min-width: 0; }
+#play-panel #status {
+  color: var(--text-dim);
+  font-size: 10px;
+  min-height: 1.35em;
+  overflow-wrap: anywhere;
+}
+#preset-gesture[hidden] { display: none; }
+#preset-gesture .param-row { grid-template-columns: max-content minmax(0, 1fr) 40px; margin: 0; }
+#preset-gesture-slider { margin: 8px 0; touch-action: pan-y; }
 .monitor-volume {
   display: flex;
   align-items: center;
   gap: 5px;
   min-width: 142px;
 }
-.monitor-mobile { display: none; }
 .monitor-mute {
   width: 26px;
   height: 26px;
@@ -230,9 +260,6 @@ header {
 .monitor-volume.boosted .monitor-mute {
   color: var(--engine-fm);
 }
-header .status {
-  margin-left: auto;
-}
 header h1 {
   font-size: 16px;
   font-weight: 700;
@@ -255,22 +282,12 @@ header h1 {
 .creator-link:focus-visible {
   color: var(--accent);
 }
-header .status {
-  margin-left: auto;
-  font-size: 10px;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  background: var(--surface2);
-  padding: 3px 8px;
-  border: 1px solid var(--border);
-}
 .now-playing {
-  font-size: 11px;
+  flex: 1;
+  font-size: 14px;
   color: var(--accent);
   font-weight: 700;
-  letter-spacing: 0.05em;
-  max-width: 200px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -707,6 +724,10 @@ aside h3 {
 }
 .btn-outline:hover { background: var(--accent-glow); }
 
+@media (min-width: 769px) {
+  main { scroll-padding-top: calc(12px + var(--play-panel-height, 120px)); }
+}
+
 /* ── Main ───────────────────────────────────────── */
 main {
   overflow-y: auto;
@@ -893,7 +914,6 @@ main {
   margin-left: 8px;
 }
 .hamburger:hover { border-color: var(--accent); color: var(--accent); }
-.mobile-now-playing { display: none; }  /* hidden on desktop */
 .sidebar-backdrop {
   display: none;
   position: fixed;
@@ -913,10 +933,10 @@ main {
     min-height: 100dvh;
     -webkit-overflow-scrolling: touch;
   }
-  .hamburger { display: flex; }
+  .hamburger { display: flex; width: auto; padding: 0 8px; font-size: 11px; }
   aside {
     position: fixed;
-    top: 40px;
+    top: 48px;
     left: 0;
     bottom: 0;
     width: 260px;
@@ -924,7 +944,9 @@ main {
     transform: translateX(-100%);
     transition: transform 0.2s ease;
   }
+  #preset-sidebar { overscroll-behavior: contain; }
   aside.sidebar-open { transform: translateX(0); }
+  html:has(#preset-sidebar.sidebar-open) { overflow: hidden; }
 
   /* Header: hide brand text, keep controls compact */
   header {
@@ -934,36 +956,18 @@ main {
     gap: 6px;
     padding: 0 8px;
     flex-wrap: nowrap;
-    height: 40px;
+    height: 48px;
     justify-content: space-between;
   }
   .header-brand h1 { font-size: 12px; letter-spacing: 0.1em; }
   .header-byline { display: none; }
-  .header-transport {
-    position: static;
-    transform: none;
-    left: auto;
-    flex: 1;
-    justify-content: center;
-  }
-  .monitor-desktop { display: none; }
-  .monitor-mobile {
-    display: flex;
-    min-width: 112px;
-    justify-content: flex-end;
-  }
-  .monitor-mobile input[type="range"] {
-    width: 72px;
-    min-height: 32px;
-    touch-action: pan-y;
-  }
-  .monitor-mobile .monitor-volume-value { display: none; }
-  .monitor-mobile .monitor-mute {
-    width: 32px;
-    height: 32px;
-  }
-  header .status { display: none; }
-  .now-playing { display: none; }
+  #play-panel { top: 48px; padding: 7px 9px; }
+  #play-panel .monitor-volume input[type="range"] { width: 62px; touch-action: pan-y; }
+  #play-panel .monitor-volume-value { display: none; }
+  #play-panel .monitor-mute { width: 32px; height: 32px; }
+  #play-panel .transport-btn, #btn-edit-preset { min-height: 44px; }
+  #preset-gesture-slider { margin: 0; }
+  main [id].card-collapsible { scroll-margin-top: calc(52px + var(--play-panel-height, 140px)); }
   .zoom-btn { display: none; }
   /* Files and Settings buttons stay visible on mobile */
   #btn-files  { display: flex; }
@@ -972,34 +976,6 @@ main {
   .files-menu-wrapper { order: 96; }
   .hamburger { order: 97; }
   .settings-menu { order: 98; }
-
-  /* Preset name bar below header */
-  .mobile-now-playing {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    position: sticky;
-    top: 40px;
-    z-index: 899;
-    background: var(--bg2);
-    border-bottom: 1px solid var(--border);
-    text-align: center;
-    font-size: 11px;
-    letter-spacing: 0.08em;
-    color: var(--accent);
-    padding: 3px 8px;
-    min-height: 18px;
-    line-height: 18px;
-  }
-  #mobile-now-playing {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* Now-playing and status hidden on mobile (save space) */
 
   /* Main content — no scroll container, flows naturally */
   main {
@@ -2169,24 +2145,7 @@ button:disabled {
     </span>
     <span class="dirty-badge" id="dirty-indicator" style="display:none">MODIFIED</span>
   </div>
-  <button class="hamburger" id="btn-hamburger">☰</button>
-  <div class="header-transport">
-    <button class="transport-btn btn-preview" id="btn-preview" title="Play [A]">▶</button>
-    <button class="transport-btn btn-stop" id="btn-stop" title="Stop [S]">⏹</button>
-    <div class="monitor-volume monitor-desktop" title="Listening volume only — presets and downloads are unchanged">
-      <button class="monitor-mute" type="button" data-monitor-mute aria-label="Mute monitor" aria-pressed="false">🔊</button>
-      <input type="range" min="-40" max="6" step="1" value="0" data-monitor-volume aria-label="Monitor volume">
-      <span class="monitor-level" data-monitor-level role="meter" aria-label="Monitor output level" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60"><span class="monitor-level-fill"></span></span>
-      <span class="monitor-volume-value" data-monitor-value>0 dB</span>
-    </div>
-    <span id="live-indicator" title="Applying changes…"></span>
-    <svg class="progress-ring" id="progress-ring" viewBox="0 0 64 64" style="display:none">
-      <circle class="ring-bg" cx="32" cy="32" r="28"/>
-      <circle class="ring-fill" id="progress-ring-fill" cx="32" cy="32" r="28" stroke-dasharray="175.93" stroke-dashoffset="175.93"/>
-    </svg>
-  </div>
-  <span class="now-playing" id="now-playing"></span>
-  <span class="status" id="status">READY</span>
+  <button class="hamburger" id="btn-hamburger" type="button" aria-controls="preset-sidebar">Presets</button>
   <div class="files-menu-wrapper" id="files-menu-wrapper">
     <button class="zoom-btn" id="btn-files" title="Files">◳</button>
     <div class="files-dropdown" id="files-dropdown">
@@ -2268,16 +2227,6 @@ button:disabled {
     </div>
   </div>
 </header>
-<div class="mobile-now-playing">
-  <span id="mobile-now-playing"></span>
-  <div class="monitor-volume monitor-mobile" title="Listening volume only — presets and downloads are unchanged">
-    <button class="monitor-mute" type="button" data-monitor-mute aria-label="Mute monitor" aria-pressed="false">🔊</button>
-    <input type="range" min="-40" max="6" step="1" value="0" data-monitor-volume aria-label="Monitor volume">
-    <span class="monitor-level" data-monitor-level role="meter" aria-label="Monitor output level" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60"><span class="monitor-level-fill"></span></span>
-    <span class="monitor-volume-value" data-monitor-value>0 dB</span>
-  </div>
-</div>
-
 <!-- Docs Modal -->
 <div class="docs-overlay" id="docs-overlay">
   <div class="docs-modal">
@@ -2958,7 +2907,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
   </div>
 </div>
 
-<aside>
+<aside id="preset-sidebar">
   <div class="sidebar-section">
     <h3>Generator</h3>
     <div class="mood-grid" id="mood-grid">
@@ -3045,6 +2994,37 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
 <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
 
 <main>
+  <section class="card" id="play-panel" aria-label="Play">
+    <div class="play-heading">
+      <span class="now-playing" id="now-playing">Choose a preset</span>
+      <button class="btn btn-outline" type="button" id="btn-edit-preset" aria-controls="layers-card">Edit</button>
+    </div>
+    <div class="play-controls">
+      <button class="transport-btn btn-preview" id="btn-preview" title="Play [A]">Play</button>
+      <button class="transport-btn btn-stop" id="btn-stop" title="Stop [S]">Stop</button>
+      <div class="monitor-volume" title="Listening volume only — presets and downloads are unchanged">
+        <button class="monitor-mute" type="button" data-monitor-mute aria-label="Mute monitor" aria-pressed="false">🔊</button>
+        <input type="range" min="-40" max="6" step="1" value="0" data-monitor-volume aria-label="Monitor volume">
+        <span class="monitor-level" data-monitor-level role="meter" aria-label="Monitor output level" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60"><span class="monitor-level-fill"></span></span>
+        <span class="monitor-volume-value" data-monitor-value>0 dB</span>
+      </div>
+      <span id="live-indicator" title="Applying changes…"></span>
+      <svg class="progress-ring" id="progress-ring" viewBox="0 0 64 64" style="display:none">
+        <circle class="ring-bg" cx="32" cy="32" r="28"/>
+        <circle class="ring-fill" id="progress-ring-fill" cx="32" cy="32" r="28" stroke-dasharray="175.93" stroke-dashoffset="175.93"/>
+      </svg>
+    </div>
+    <div id="preset-gesture" hidden>
+      <div class="param-row">
+        <label id="preset-gesture-label" for="preset-gesture-slider"></label>
+        <input type="range" id="preset-gesture-slider" min="0" max="100" step="1" aria-describedby="preset-gesture-hint">
+        <output class="value" id="preset-gesture-value" for="preset-gesture-slider"></output>
+      </div>
+      <div id="preset-gesture-hint"></div>
+    </div>
+    <div id="status" role="status">READY</div>
+  </section>
+
   <!-- Visualizer -->
   <div class="card">
     <h2>Visualizer</h2>
@@ -3054,18 +3034,9 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
     </div>
   </div>
 
-  <div class="card" id="preset-gesture" hidden>
-    <div class="param-row">
-      <label id="preset-gesture-label" for="preset-gesture-slider"></label>
-      <input type="range" id="preset-gesture-slider" min="0" max="100" step="1" aria-describedby="preset-gesture-hint">
-      <output class="value" id="preset-gesture-value" for="preset-gesture-slider"></output>
-    </div>
-    <div id="preset-gesture-hint"></div>
-  </div>
-
   <!-- Layer Parameters -->
   <div class="card card-collapsible" id="layers-card">
-    <h2 style="margin:0">Layers</h2>
+    <h2 style="margin:0" tabindex="-1">Layers</h2>
     <!-- JI Tuning panel — sits above layer tabs -->
     <div id="tuning-panel">
       <div style="display:flex;align-items:center;gap:6px;">
@@ -4554,7 +4525,7 @@ function renderPresetGesture(params) {
     .find(([name]) => isCollectionPreset(currentPresetPath, name))?.[1];
   const layer = gesture?.layer && params.layers.find(l => l.name === gesture.layer && l.type === gesture.type);
   const card = $('preset-gesture');
-  card.hidden = !gesture || (Boolean(gesture.layer) && !layer) || (gesture.brightness && !dspTrialTools);
+  card.hidden = _morphingActive() || !gesture || (Boolean(gesture.layer) && !layer) || (gesture.brightness && !dspTrialTools);
   const slider = $('preset-gesture-slider');
   slider.onchange = null;
   if (card.hidden) return;
@@ -10044,13 +10015,6 @@ async function doDeletePreset() {}
 // ── Status ──────────────────────────────────────────────────────────────────
 function setStatus(msg) {
   $('status').textContent = msg;
-  // Mirror status in mobile bar (replaces preset name temporarily)
-  const mob = $('mobile-now-playing');
-  if (mob) {
-    const name = currentParams ? currentParams.name : '';
-    const isIdle = !msg || msg === 'READY' || msg === 'STOPPED' || msg === 'Stopped';
-    mob.textContent = isIdle ? name : (name ? `${name} — ${msg}` : msg);
-  }
 }
 
 function setLiveIndicator(on) {
@@ -10059,13 +10023,9 @@ function setLiveIndicator(on) {
 }
 
 function updateNowPlaying() {
-  const el = $('now-playing');
-  if (!el) return;
-  const name = currentParams ? currentParams.name : '';
-  el.textContent = name ? `▸ ${name}` : '';
-  // Mobile bar
-  const mob = $('mobile-now-playing');
-  if (mob) mob.textContent = name || '';
+  $('now-playing').textContent = _morphingActive()
+    ? currentJourney.name || 'Morphing Journey'
+    : currentParams?.name || 'Choose a preset';
 }
 
 // ── Theme toggle ────────────────────────────────────────────────────────────
@@ -10883,7 +10843,7 @@ async function applyCollectionJourney(tpl) {
     if (journey !== currentJourney || previousSteps !== journey.steps) return;
     trackFeatureUsed('morphing');
     stopAudio();
-    currentJourney = {steps, loop: tpl.loop};
+    currentJourney = {steps, loop: tpl.loop, name: tpl.name};
     _currentMorphingStep = -1;
     _autoCtx = null;
     renderJourneyCard();
@@ -11662,6 +11622,16 @@ function init() {
   // Transport buttons
   $('btn-preview').addEventListener('click', doPreview);
   $('btn-stop').addEventListener('click', stopAudioAndMaybeSupport);
+  $('btn-edit-preset').addEventListener('click', () => {
+    const layers = $('layers-card');
+    layers.classList.remove('collapsed');
+    layers.querySelector('h2').focus({preventScroll:true});
+    layers.scrollIntoView({block:'start'});
+  });
+  const playPanel = $('play-panel');
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--play-panel-height', playPanel.offsetHeight + 'px');
+  }).observe(playPanel);
   $('seed-value').addEventListener('change', changePlaybackSeed);
 
 
@@ -11981,6 +11951,12 @@ function init() {
     backdrop.classList.toggle('open');
   });
   backdrop.addEventListener('click', closeSidebar);
+  $('preset-list').addEventListener('click', event => {
+    if (sidebar.classList.contains('sidebar-open') && event.target.closest('.preset-item')) {
+      closeSidebar();
+      $('btn-preview').focus({preventScroll:true});
+    }
+  });
 
 }
 
@@ -12065,6 +12041,8 @@ function _updateJourneyBadge() {
   const dur = $('journey-total-dur');
   if (dur) dur.textContent = totalS > 0 ? ('Total: ' + _journeyFmtDuration(totalS)) : '—';
   _syncDurationField();
+  updateNowPlaying();
+  if (currentParams) renderPresetGesture(currentParams);
 }
 
 function renderJourneyCard() {
