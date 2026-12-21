@@ -46,7 +46,24 @@ const root = new URL(process.env.MANTICE_PAGES_TEST_URL || "http://127.0.0.1:891
       }));
       assert.equal(bounds.focus, "layers-card");
       assert.ok(bounds.playing && bounds.layersTop >= bounds.headerBottom - 1);
-      await panel.getByRole("button", {name:"Stop", exact:true}).click();
+      await page.evaluate(mobile => {
+        const scroller = mobile ? document.scrollingElement : document.querySelector("main");
+        scroller.scrollTop = scroller.scrollHeight;
+      }, mobile);
+      await page.waitForFunction(() => $("play-panel").getBoundingClientRect().bottom < 0);
+      const header = page.getByRole("group", {name:"Playback", exact:true});
+      const headerPlay = header.getByRole("button", {name:"Play audio", exact:true});
+      const headerStop = header.getByRole("button", {name:"Stop audio", exact:true});
+      for (const control of [headerPlay, headerStop]) {
+        const rect = await control.boundingBox();
+        assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= width + 1 && rect.y >= 0 && rect.y + rect.height <= 50, JSON.stringify(rect));
+      }
+      await headerStop.click();
+      assert.equal(await page.evaluate(() => browserSession), null);
+      await headerPlay.click();
+      await page.waitForFunction(() => browserSession?.started);
+      assert.ok(await page.evaluate(() => $("play-panel").getBoundingClientRect().bottom < 0));
+      await headerStop.click();
       assert.equal(await page.evaluate(() => browserSession), null);
       await pick("Harmonic Lantern");
       assert.ok(await panel.getByRole("slider",{name:"Brightness"}).isVisible());
@@ -56,7 +73,7 @@ const root = new URL(process.env.MANTICE_PAGES_TEST_URL || "http://127.0.0.1:891
       assert.ok(await panel.locator("#preset-gesture").isHidden());
       assert.deepEqual(errors, []);
       await page.close();
-      console.log(width + " px: preset selection, live Motion, editor focus, Stop, and Journey passed");
+      console.log(width + " px: preset selection, live Motion, scrolled header transport, and Journey passed");
     }
   } finally { await browser.close(); }
 })().catch(err => {console.error(err); process.exitCode = 1;});

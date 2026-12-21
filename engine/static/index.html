@@ -165,6 +165,31 @@ header {
   gap: 8px;
 }
 .header-brand { flex: 1; }
+.header-transport {
+  display: flex;
+  flex: none;
+  margin-inline-end: 8px;
+  overflow: visible;
+}
+.header-transport .top-menu-button {
+  background: var(--surface2);
+  border-radius: 0;
+}
+.header-transport .top-menu-button:first-child {
+  color: var(--accent);
+  border-radius: 5px 0 0 5px;
+}
+.header-transport .top-menu-button:last-child {
+  color: var(--text-dim);
+  border-radius: 0 5px 5px 0;
+  margin-inline-start: -1px;
+}
+.header-transport .top-menu-button:is(:hover, :focus-visible) {
+  z-index: 1;
+  background: var(--accent-glow);
+  color: var(--accent);
+}
+
 #play-panel {
   position: sticky;
   top: 0;
@@ -354,6 +379,19 @@ header h1 {
 
 .top-menu-icon { position: relative; width: 18px; height: 18px; }
 .top-menu-icon::before, .top-menu-icon::after { position: absolute; content: ''; }
+.top-menu-icon--play::before {
+  top: 3px;
+  left: 6px;
+  border: solid transparent;
+  border-width: 6px 0 6px 10px;
+  border-left-color: currentColor;
+}
+.top-menu-icon--stop::before {
+  inset: 4px;
+  border: 1.5px solid currentColor;
+  border-radius: 1px;
+}
+
 .top-menu-icon--presets::before {
   inset: 3px 2px 3px 4px;
   border: 1.5px solid currentColor;
@@ -1004,6 +1042,7 @@ main {
 
 @media (max-width: 768px) {
   body {
+    --mobile-header-offset: calc(48px / var(--app-zoom, 1));
     display: block;
     overflow-y: auto;
     overflow-x: hidden;
@@ -1014,7 +1053,7 @@ main {
   }
   aside {
     position: fixed;
-    top: 48px;
+    top: var(--mobile-header-offset);
     left: 0;
     bottom: 0;
     width: 260px;
@@ -1028,6 +1067,7 @@ main {
 
   /* Header: hide brand text, keep controls compact */
   header {
+    zoom: calc(1 / var(--app-zoom, 1));
     position: sticky;
     top: 0;
     z-index: 900;
@@ -1039,15 +1079,16 @@ main {
   }
   .header-brand h1 { font-size: 12px; letter-spacing: 0.1em; }
   .header-byline { display: none; }
-  #play-panel { top: 48px; padding: 7px 9px; }
+  #play-panel { top: var(--mobile-header-offset); padding: 7px 9px; }
   #play-panel .monitor-volume input[type="range"] { width: 62px; touch-action: pan-y; }
   #play-panel .monitor-volume-value { display: none; }
   #play-panel .monitor-mute { width: 32px; height: 32px; }
   #play-panel .transport-btn, #btn-edit-preset { min-height: 44px; }
   #preset-gesture-slider { margin: 0; }
-  main [id].card-collapsible { scroll-margin-top: calc(52px + var(--play-panel-height, 140px)); }
+  main [id].card-collapsible { scroll-margin-top: calc(var(--mobile-header-offset) + 4px + var(--play-panel-height, 140px)); }
   .zoom-btn { display: none; }
   .top-menu-button { width: 44px; height: 44px; }
+  .header-transport { margin-inline-end: 0; }
   .header-brand { min-width: 0; gap: 4px; }
   .header-brand .dirty-badge {
     flex: none;
@@ -1068,10 +1109,11 @@ main {
     overflow: auto;
   }
   .settings-dropdown.open { max-height: calc(100dvh - 62px); }
-  .sidebar-backdrop { top: 48px; }
+  .sidebar-backdrop { top: var(--mobile-header-offset); }
   @media (max-width: 360px) {
     header { gap: 4px; padding-inline: 6px; }
-    .header-brand h1 { font-size: 11px; letter-spacing: 0.06em; }
+    .header-brand h1 { font-size: 11px; letter-spacing: 0.04em; }
+    .header-brand .dirty-badge { position: absolute; left: 6px; bottom: 4px; }
   }
   #preset-actions .file-menu-item { min-height: 44px; }
 
@@ -2245,6 +2287,14 @@ const openTidalGlass = new URLSearchParams(location.search).get('view') === 'tid
       </a>
     </span>
     <span class="dirty-badge" id="dirty-indicator" title="Preset modified" style="display:none">MODIFIED</span>
+  </div>
+  <div class="header-transport" role="group" aria-label="Playback">
+    <button class="top-menu-button" id="btn-header-play" type="button" aria-label="Play audio">
+      <span class="top-menu-icon top-menu-icon--play" aria-hidden="true"></span>
+    </button>
+    <button class="top-menu-button" id="btn-header-stop" type="button" aria-label="Stop audio">
+      <span class="top-menu-icon top-menu-icon--stop" aria-hidden="true"></span>
+    </button>
   </div>
   <div class="files-menu-wrapper" id="presets-menu-wrapper">
     <button class="top-menu-button" id="btn-hamburger" type="button" aria-label="Presets" aria-controls="preset-dropdown" aria-expanded="false">
@@ -3697,17 +3747,21 @@ const errorMonitor = (() => {
   let zoomIdx = STEPS.indexOf(parseInt(localStorage.getItem('mantice-zoom')) || 110);
   if (zoomIdx < 0) zoomIdx = 4; // default 110%
 
+  const stackedLayout = matchMedia('(max-width: 768px)');
+
   function applyZoom() {
     const pct = STEPS[zoomIdx];
     document.body.style.zoom = pct + '%';
-    // Compensate body height so grid stays within physical viewport
-    document.body.style.height = (100 / (pct / 100)) + 'vh';
+    document.body.style.setProperty('--app-zoom', pct / 100);
+    // Keep the desktop grid at viewport height. Mobile scrolls a full-height document.
+    document.body.style.height = stackedLayout.matches ? 'auto' : (100 / (pct / 100)) + 'vh';
     localStorage.setItem('mantice-zoom', pct);
     const el = document.getElementById('zoom-pct-display');
     if (el) el.textContent = pct + '%';
   }
 
   applyZoom();
+  stackedLayout.addEventListener('change', applyZoom);
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey && (e.key === '=' || e.key === '+')) { e.preventDefault(); if (zoomIdx < STEPS.length - 1) { zoomIdx++; applyZoom(); } }
     if (e.ctrlKey && e.key === '-') { e.preventDefault(); if (zoomIdx > 0) { zoomIdx--; applyZoom(); } }
@@ -11897,6 +11951,14 @@ function init() {
   // Transport buttons
   $('btn-preview').addEventListener('click', doPreview);
   $('btn-stop').addEventListener('click', stopAudioAndMaybeSupport);
+  $('btn-header-play').addEventListener('click', () => {
+    closeHeaderPanels();
+    doPreview();
+  });
+  $('btn-header-stop').addEventListener('click', () => {
+    closeHeaderPanels();
+    stopAudioAndMaybeSupport();
+  });
   $('btn-edit-preset').addEventListener('click', () => {
     const layers = $('layers-card');
     layers.classList.remove('collapsed');

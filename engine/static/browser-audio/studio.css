@@ -275,6 +275,6 @@ header h1, .card h2, #preset-sidebar h3 {
 }
 
 @media (max-width: 768px) {
-  main .card-collapsible { scroll-margin-top: 56px; }
+  main .card-collapsible { scroll-margin-top: calc(var(--mobile-header-offset, 48px) + 8px); }
   #play-panel { gap: 9px; }
 }

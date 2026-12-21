@@ -853,3 +853,9 @@ Presets now holds Browse, Gallery, Import preset, Download preset, Share preset 
 Plan to replace the persistent header text with Presets, Export Audio and Settings icons. Keep the existing menu grouping and accessible button names. Reveal text on desktop hover and keyboard focus, and verify that tapping on mobile opens a panel with visible labels. Leave main untouched.
 
 Added matching line icons and hover and keyboard-focus labels for the three top-right controls. Accessible names and 44 px mobile targets remain in place, and the opened menus display their titles. Chromium checked all three hover labels, keyboard focus, touch navigation down to 320 px, and the existing preset and audio workflows. Next, push and verify the hosted dev version and the unchanged main ref.
+
+### Keep playback reachable while scrolling on dev
+
+Plan to add a small Play and Stop pair to the sticky header, visually grouped apart from the menu icons. Reuse the same transport and interruption handlers as the Play panel. Verify the pair while scrolling on desktop and narrow phones. Keep main unchanged.
+
+Added a grouped Play/Stop pair beside the header menus, with the same playback and cancellation handlers as the larger controls. Browser testing found that the zoom code constrained mobile body height and let the sticky header scroll off near the document end. Mobile now uses natural document height and keeps the header at a stable touch size when the editor is zoomed. Chromium verified playback and Stop from the bottom at desktop and mobile widths, including 320 px at 150% editor zoom. Next, push dev and verify the live pinned transport.
