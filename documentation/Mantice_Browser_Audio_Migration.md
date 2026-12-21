@@ -841,3 +841,9 @@ Chromium found a signature control for every one of the 74 factory presets and v
 Plan to remove the Drone Studies subgroup and list its four presets directly under Essentials. Put Night Crossing under an Official Morphing category beside Essentials, with the existing Journey confirmation and editor navigation. Review the top-right menu labels and grouping with the user before changing those menus. Leave main untouched.
 
 Dev now lists the four presets as direct children of Essentials and makes Night Crossing a separate Morphing entry beside it. The Journey shortcut remains available while filtering preset tags. Chromium verified the path from the sidebar to the existing Morphing editor at 1280, 390 and 320 px. Push and verify the hosted dev layout. The menu review found that Files uses Download for a YAML preset and Render & Download for audio, with Gallery mixed into file actions. Bring a clearer grouping to the user before changing those controls.
+
+### Reorganize the dev header menus
+
+Plan to give Presets, Export Audio, and Settings distinct purposes. Presets will own the library and preset file actions. Export Audio will keep its existing render workflow and settings. Settings will group appearance and Help. Keep visible labels on mobile, reuse the existing controls and guided-tour targets, and verify both navigation and real downloads before pushing dev. Leave main untouched.
+
+Presets now holds Browse, Gallery, Import preset, Download preset, Share preset and Restore defaults. Export Audio holds duration, format, quality and loudness. Settings groups Appearance and Help. On mobile, Presets opens the existing drawer, with the same actions under Preset actions. Chromium passed the menu and keyboard checks at 1280, 390 and 320 px, including YAML download and re-import and a 48 kHz WAV through the audio menu. The Play and static Pages regressions also passed. Push to dev and verify the hosted menus and unchanged main ref.

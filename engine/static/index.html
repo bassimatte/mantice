@@ -316,11 +316,18 @@ header h1 {
 .settings-menu {
   position: relative;
 }
-#btn-settings {
-  width: 28px;
-  height: 28px;
-  font-size: 16px;
+.top-menu-button {
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: 600 12px/1 system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
 }
+.top-menu-button:hover, .top-menu-button[aria-expanded="true"] { border-color: var(--accent); }
+.top-menu-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .settings-dropdown {
   display: none;
   position: absolute;
@@ -381,11 +388,6 @@ header h1 {
 .files-menu-wrapper {
   position: relative;
 }
-#btn-files {
-  width: 28px;
-  height: 28px;
-  font-size: 15px;
-}
 .files-dropdown {
   display: none;
   position: absolute;
@@ -400,6 +402,24 @@ header h1 {
   box-shadow: 0 4px 16px rgba(0,0,0,0.4);
 }
 .files-dropdown.open { display: block; }
+#preset-actions .file-menu-item, #btn-browse-presets {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  background: transparent;
+  border: 0;
+  text-align: left;
+}
+#preset-actions .file-menu-item:hover, #btn-browse-presets:hover {
+  background: var(--accent-glow);
+  color: var(--accent);
+}
+#mobile-preset-actions { margin: 0 0 8px; }
+#mobile-preset-actions summary {
+  padding: 9px 10px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
 .dropdown-section-label {
   font-size: 10px;
   color: var(--accent);
@@ -898,20 +918,6 @@ main {
 }
 
 /* ── Hamburger & Responsive ────────────────────── */
-.hamburger {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text);
-  font-size: 16px;
-  cursor: pointer;
-  margin-left: 8px;
-}
-.hamburger:hover { border-color: var(--accent); color: var(--accent); }
 .sidebar-backdrop {
   display: none;
   position: fixed;
@@ -931,7 +937,6 @@ main {
     min-height: 100dvh;
     -webkit-overflow-scrolling: touch;
   }
-  .hamburger { display: flex; width: auto; padding: 0 8px; font-size: 11px; }
   aside {
     position: fixed;
     top: 48px;
@@ -967,13 +972,34 @@ main {
   #preset-gesture-slider { margin: 0; }
   main [id].card-collapsible { scroll-margin-top: calc(52px + var(--play-panel-height, 140px)); }
   .zoom-btn { display: none; }
-  /* Files and Settings buttons stay visible on mobile */
-  #btn-files  { display: flex; }
-  #btn-settings { display: flex; }
-  /* Order the header wrappers: files | presets(hamburger) | settings */
-  .files-menu-wrapper { order: 96; }
-  .hamburger { order: 97; }
-  .settings-menu { order: 98; }
+  .top-menu-button { min-height: 44px; padding: 0 8px; font-size: 11px; }
+  .header-brand { min-width: 0; gap: 4px; }
+  .header-brand .dirty-badge {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    margin-left: 1px;
+    font-size: 0;
+    border-radius: 50%;
+  }
+  .settings-dropdown .zoom-btn { display: flex; }
+  .files-dropdown, .settings-dropdown {
+    position: fixed;
+    top: 54px;
+    right: 8px;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 62px);
+    overflow: auto;
+  }
+  .settings-dropdown.open { max-height: calc(100dvh - 62px); }
+  .sidebar-backdrop { top: 48px; }
+  @media (max-width: 360px) {
+    header { gap: 4px; padding-inline: 6px; }
+    .header-brand h1 { font-size: 11px; letter-spacing: 0.06em; }
+    .top-menu-button { padding-inline: 6px; }
+  }
+  #preset-actions .file-menu-item { min-height: 44px; }
 
   /* Main content — no scroll container, flows naturally */
   main {
@@ -1363,8 +1389,7 @@ button:disabled {
   .mood-btn,
   .tag-btn,
   .docs-tab,
-  .zoom-btn,
-  .hamburger {
+  .zoom-btn {
     min-height: 44px;
     min-width: 44px;
   }
@@ -2145,28 +2170,33 @@ const openTidalGlass = new URLSearchParams(location.search).get('view') === 'tid
         Matteo Bassi
       </a>
     </span>
-    <span class="dirty-badge" id="dirty-indicator" style="display:none">MODIFIED</span>
+    <span class="dirty-badge" id="dirty-indicator" title="Preset modified" style="display:none">MODIFIED</span>
   </div>
-  <button class="hamburger" id="btn-hamburger" type="button" aria-controls="preset-sidebar">Presets</button>
+  <div class="files-menu-wrapper" id="presets-menu-wrapper">
+    <button class="top-menu-button" id="btn-hamburger" type="button" aria-controls="preset-dropdown" aria-expanded="false">Presets</button>
+    <div class="files-dropdown" id="preset-dropdown" aria-label="Preset actions">
+      <button class="file-menu-item" id="btn-browse-presets" type="button">Browse presets</button>
+      <div id="preset-actions">
+        <button class="file-menu-item" id="btn-gallery" type="button">Gallery</button>
+        <button class="file-menu-item" id="btn-import-file" type="button">Import preset</button>
+        <button class="file-menu-item" id="btn-export" type="button">Download preset</button>
+        <button class="file-menu-item" id="btn-share" type="button">Share preset</button>
+        <button class="file-menu-item" id="btn-restore" type="button">Restore defaults</button>
+        <input type="file" id="import-preset-input" accept=".yaml,.yml" hidden>
+      </div>
+    </div>
+  </div>
   <div class="files-menu-wrapper" id="files-menu-wrapper">
-    <button class="zoom-btn" id="btn-files" title="Files">◳</button>
-    <div class="files-dropdown" id="files-dropdown">
-      <div class="dropdown-section-label">Presets</div>
-      <div class="file-menu-item" id="btn-restore">↺ Default</div>
-      <div class="file-menu-item" id="btn-share">🔗 Share</div>
-      <div class="file-menu-item" id="btn-gallery">🎨 Gallery</div>
-      <div class="file-menu-item" id="btn-export">⬇ Download</div>
-      <div class="file-menu-item" id="btn-import-file">📂 Load</div>
-      <input type="file" id="import-preset-input" accept=".yaml,.yml" style="display:none">
-      <div class="settings-divider"></div>
+    <button class="top-menu-button" id="btn-files" type="button" aria-controls="files-dropdown" aria-expanded="false">Export Audio</button>
+    <div class="files-dropdown" id="files-dropdown" aria-label="Export audio">
       <div class="dropdown-section-label">Export Audio</div>
       <div class="settings-row">
-        <span class="settings-label">Duration</span>
+        <label class="settings-label" for="duration">Duration</label>
         <input type="number" id="duration" value="60" min="5" max="3600" style="width:60px; font-size:11px; background:var(--surface); color:var(--text); border:1px solid var(--border); padding:2px 4px;">
         <span style="font-size:11px; color:var(--text-dim)">s</span>
       </div>
       <div class="settings-row">
-        <span class="settings-label">Format</span>
+        <label class="settings-label" for="format">Format</label>
         <select id="format" style="font-size:11px; background:var(--surface); color:var(--text); border:1px solid var(--border); padding:2px 4px;">
           <option value="wav">WAV</option>
           <option value="flac">FLAC</option>
@@ -2175,34 +2205,36 @@ const openTidalGlass = new URLSearchParams(location.search).get('view') === 'tid
         </select>
       </div>
       <div class="settings-row">
-        <span class="settings-label">Hi-Res</span>
-        <div class="toggle" id="hires-toggle" title="48 kHz. WAV and FLAC preserve 24-bit samples."></div>
-        <span style="font-size:10px; color:var(--text-dim)">48 kHz</span>
+        <span class="settings-label">Quality</span>
+        <button type="button" class="toggle" id="hires-toggle" aria-pressed="false" aria-label="High-resolution audio" title="48 kHz. WAV and FLAC preserve 24-bit samples."></button>
+        <span style="font-size:10px; color:var(--text-dim)">Hi-Res · 48 kHz</span>
       </div>
       <div class="settings-row">
         <span class="settings-label">Loudness</span>
-        <div class="toggle on" id="normalize-loudness-toggle" data-state="1" title="Target −18 LUFS with at most +9 dB gain and a −1 dBTP ceiling"></div>
+        <button type="button" class="toggle on" id="normalize-loudness-toggle" data-state="1" aria-pressed="true" aria-label="Balance loudness" title="Target −18 LUFS with at most +9 dB gain and a −1 dBTP ceiling"></button>
         <span id="normalize-loudness-label" style="font-size:10px; color:var(--text-dim)">Balanced</span>
       </div>
       <div class="settings-row" style="margin-top:4px">
-        <button class="btn btn-outline btn-render" id="btn-render-files" style="width:100%; font-size:11px; padding:5px 0">⬤ Render &amp; Download</button>
+        <button class="btn btn-outline btn-render" id="btn-render-files" style="width:100%; font-size:11px; padding:5px 0">Export Audio</button>
       </div>
     </div>
   </div>
   <div class="settings-menu" id="settings-menu">
-    <button class="zoom-btn" id="btn-settings" title="Settings">⚙</button>
-    <div class="settings-dropdown" id="settings-dropdown">
+    <button class="top-menu-button" id="btn-settings" type="button" aria-controls="settings-dropdown" aria-expanded="false">Settings</button>
+    <div class="settings-dropdown" id="settings-dropdown" aria-label="Settings">
+      <div class="dropdown-section-label">Appearance</div>
       <div class="settings-row">
         <span class="settings-label">Zoom</span>
-        <button class="zoom-btn" id="btn-zoom-out" title="Zoom out (Ctrl+-)">−</button>
+        <button class="zoom-btn" id="btn-zoom-out" aria-label="Zoom out" title="Zoom out (Ctrl+-)">−</button>
         <span id="zoom-pct-display" style="font-size:9px; color:var(--text-dim); min-width:30px; text-align:center; font-family:'Space Mono',monospace;">110%</span>
-        <button class="zoom-btn" id="btn-zoom-in" title="Zoom in (Ctrl+=)">+</button>
+        <button class="zoom-btn" id="btn-zoom-in" aria-label="Zoom in" title="Zoom in (Ctrl+=)">+</button>
       </div>
       <div class="settings-row">
         <span class="settings-label">Theme</span>
-        <button class="zoom-btn" id="btn-theme-header" title="Toggle dark/light mode">◑</button>
+        <button class="zoom-btn" id="btn-theme-header" aria-label="Toggle light or dark theme" title="Toggle dark/light mode">◑</button>
       </div>
       <div class="settings-divider"></div>
+      <div class="dropdown-section-label">Help</div>
       <div class="settings-row">
         <button class="settings-info-btn" id="btn-docs-settings">ⓘ Info &amp; Docs</button>
       </div>
@@ -2836,7 +2868,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
           <tr><td>🔒 Lock seed</td><td>Click the lock icon next to seed to get reproducible results across previews</td></tr>
           <tr><td>📁 File menu</td><td>Click "File ▾" at the bottom of the sidebar for Save, Save As, Restore, Export</td></tr>
           <tr><td>🎛 Collapse cards</td><td>Click any section header (Settings, Binaural, Reverb, Earth&Air) to collapse/expand</td></tr>
-          <tr><td>📱 Mobile</td><td>Use the ☰ hamburger menu on small screens to toggle the sidebar</td></tr>
+          <tr><td>📱 Mobile</td><td>Use Presets on small screens to open the preset browser</td></tr>
         </table>
       </div>
 
@@ -2910,6 +2942,9 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
 </div>
 
 <aside id="preset-sidebar">
+  <details id="mobile-preset-actions" hidden>
+    <summary>Preset actions</summary>
+  </details>
   <div class="sidebar-section">
     <h3>Generator</h3>
     <div class="mood-grid" id="mood-grid">
@@ -2984,7 +3019,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
     <summary>Filter by tag</summary>
     <div class="tag-filter" id="tag-filter"></div>
   </details>
-  <div id="preset-list">
+  <div id="preset-list" tabindex="-1">
     <!-- Loading skeleton shown until presets load -->
     <div class="preset-loading" id="preset-loading">
       <div style="padding: 12px; color: var(--text-dim); font-size: 11px; text-align: center;">
@@ -3496,7 +3531,7 @@ const errorMonitor = (() => {
     });
     button.style.display = '';
     button.onclick = () => {
-      document.getElementById('settings-dropdown').classList.remove('open');
+      setHeaderPanel('settings-dropdown', false);
       if (!input.value) status.textContent = '';
       dialog.showModal();
     };
@@ -6767,6 +6802,7 @@ function setToggle(id, state) {
   const el = $(id);
   el.classList.toggle('on', state);
   el.dataset.state = state ? '1' : '0';
+  if (el.hasAttribute('aria-pressed')) el.setAttribute('aria-pressed', String(Boolean(state)));
 }
 
 function initToggle(id, onChange) {
@@ -8602,12 +8638,12 @@ async function doRender() {
 
 function openRenderInfo() {
   if (IS_LOCAL_WEB_INTERFACE) {
-    $('files-dropdown').classList.remove('open');
+    setHeaderPanel('files-dropdown', false);
     doRender();
     return;
   }
   if ($('first-guide').classList.contains('open')) closeFirstGuide(true);
-  $('files-dropdown').classList.remove('open');
+  setHeaderPanel('files-dropdown', false);
   $('render-info-overlay').classList.add('open');
 }
 
@@ -9699,7 +9735,7 @@ function openGalleryDetail(preset, card) {
 
 async function openGallery() {
   $('gallery-overlay').classList.add('open');
-  $('files-dropdown').classList.remove('open');
+  setHeaderPanel('files-dropdown', false);
   trackUsage('gallery_opened', { sort: gallerySort });
   
   // A Pages snapshot is available even when GitHub is down.
@@ -10932,8 +10968,7 @@ async function openNightCrossing(event) {
   event.preventDefault();
   const template = MORPH_TEMPLATES.find(tpl => tpl.name === 'Night Crossing');
   if (!await applyCollectionJourney(template)) return;
-  document.querySelector('aside')?.classList.remove('sidebar-open');
-  $('sidebar-backdrop')?.classList.remove('open');
+  setPresetDrawer(false);
   const card = $('journey-card');
   card.classList.remove('collapsed');
   card.querySelector('h2').focus({preventScroll: true});
@@ -11175,9 +11210,9 @@ const FIRST_GUIDE_STEPS = [
   },
   {
     title: 'Keep your drone',
-    copy: 'Open Files to download the audio and its YAML preset, or Share it with the gallery. When you are ready for layers, synthesis, effects, tuning, automation and morphing, open Settings → Deep Dive guide.',
+    copy: 'Use Presets to download the YAML or share it with the gallery. Use Export Audio for the sound file. Find the Deep Dive guides under Settings → Help.',
     selectors: ['#btn-share', '#btn-export'],
-    enter: () => $('files-dropdown')?.classList.add('open'),
+    enter: openPresetActions,
     action: '#btn-share, #btn-export',
     actionRequired: false,
     completeGuideOnAction: true
@@ -11351,7 +11386,7 @@ const DEEP_DIVE_AUTOMATION_JOURNEYS_STEPS = [
     title: 'Preview, stream or render',
     copy: 'With at least two configured steps, the top Play control streams the Journey and Render creates the complete composition. Loop and Ping-pong keep moving between presets; Once makes a fixed arc.',
     selectors: ['#btn-preview', '#btn-files'],
-    enter: () => $('files-dropdown')?.classList.add('open')
+    enter: () => setHeaderPanel('files-dropdown', true)
   }
 ];
 
@@ -11514,10 +11549,8 @@ function renderDeepDiveChapterMenu(chapters) {
 
 function renderFirstGuideStep() {
   const step = activeGuideSteps[firstGuideIndex];
-  if (step.sidebar && innerWidth <= 760) document.querySelector('aside')?.classList.add('sidebar-open');
-  else if (innerWidth <= 760) document.querySelector('aside')?.classList.remove('sidebar-open');
-  $('sidebar-backdrop')?.classList.remove('open');
-  if (firstGuideIndex !== activeGuideSteps.length - 1) $('files-dropdown')?.classList.remove('open');
+  closeHeaderPanels();
+  if (step.sidebar) setPresetDrawer(true, false);
   step.enter?.();
 
   $('first-guide-kicker').textContent = `${activeGuideName} · ${firstGuideIndex + 1} of ${activeGuideSteps.length}`;
@@ -11566,8 +11599,7 @@ function closeFirstGuide(alwaysComplete = false) {
   $('first-guide').classList.remove('open', 'no-target');
   $('first-guide-focus').style.display = 'none';
   $('first-guide-chapters').replaceChildren();
-  $('files-dropdown')?.classList.remove('open');
-  document.querySelector('aside')?.classList.remove('sidebar-open');
+  closeHeaderPanels();
   firstGuideActionCleanup?.();
   firstGuideActionCleanup = null;
   firstGuideResizeObserver?.disconnect();
@@ -11588,7 +11620,7 @@ function openGuide(steps, name, isFirst = false, chapter = isFirst ? 'core' : 'o
   const wasOpen = $('first-guide').classList.contains('open');
   if (!wasOpen) guidePreviouslyFocused = document.activeElement;
   $('docs-overlay')?.classList.remove('open');
-  $('settings-dropdown')?.classList.remove('open');
+  setHeaderPanel('settings-dropdown', false);
   activeGuideSteps = steps;
   activeGuideName = name;
   activeGuideIsFirst = isFirst;
@@ -11664,6 +11696,94 @@ function initFirstGuide() {
   if (!firstGuideWasCompleted() && !isSharedLink && !openTidalGlass) setTimeout(openFirstGuide, 700);
 }
 
+const mobilePresetMenu = matchMedia('(max-width: 768px)');
+const HEADER_DROPDOWNS = ['preset-dropdown', 'files-dropdown', 'settings-dropdown'];
+
+function setHeaderPanel(id, open) {
+  $(id).classList.toggle('open', open);
+  document.querySelector(`header button[aria-controls="${id}"]`)?.setAttribute('aria-expanded', String(open));
+}
+
+function setPresetDrawer(open, withBackdrop = open) {
+  const visible = mobilePresetMenu.matches && open;
+  $('preset-sidebar').classList.toggle('sidebar-open', visible);
+  $('sidebar-backdrop').classList.toggle('open', visible && withBackdrop);
+  if (mobilePresetMenu.matches) $('btn-hamburger').setAttribute('aria-expanded', String(visible));
+}
+
+function closeHeaderPanels(except) {
+  for (const id of HEADER_DROPDOWNS) if (id !== except) setHeaderPanel(id, false);
+  if (except !== 'preset-sidebar') setPresetDrawer(false);
+}
+
+function openPresetActions() {
+  if (mobilePresetMenu.matches) {
+    setPresetDrawer(true, false);
+    $('mobile-preset-actions').open = true;
+  } else {
+    setHeaderPanel('preset-dropdown', true);
+  }
+}
+
+function initHeaderMenus() {
+  const presetButton = $('btn-hamburger');
+  const mobileActions = $('mobile-preset-actions');
+
+  function placePresetActions() {
+    closeHeaderPanels();
+    const mobile = mobilePresetMenu.matches;
+    presetButton.setAttribute('aria-controls', mobile ? 'preset-sidebar' : 'preset-dropdown');
+    presetButton.setAttribute('aria-expanded', 'false');
+    mobileActions.hidden = !mobile;
+    $(mobile ? 'mobile-preset-actions' : 'preset-dropdown').append($('preset-actions'));
+  }
+
+  placePresetActions();
+  mobilePresetMenu.addEventListener('change', placePresetActions);
+  for (const id of ['btn-hamburger', 'btn-files', 'btn-settings']) {
+    $(id).addEventListener('click', event => {
+      const button = event.currentTarget;
+      const panel = button.getAttribute('aria-controls');
+      const open = button.getAttribute('aria-expanded') !== 'true';
+      closeHeaderPanels(panel);
+      if (panel === 'preset-sidebar') setPresetDrawer(open);
+      else setHeaderPanel(panel, open);
+    });
+  }
+
+  $('btn-browse-presets').addEventListener('click', () => {
+    setHeaderPanel('preset-dropdown', false);
+    $('preset-list').focus({preventScroll:true});
+    $('preset-list').scrollIntoView({block:'nearest'});
+  });
+  $('preset-actions').addEventListener('click', event => {
+    if (event.target.closest('button')) closeHeaderPanels();
+  });
+  $('sidebar-backdrop').addEventListener('click', () => {
+    setPresetDrawer(false);
+    presetButton.focus();
+  });
+  $('preset-list').addEventListener('click', event => {
+    if ($('preset-sidebar').classList.contains('sidebar-open') && event.target.closest('.preset-item')) {
+      setPresetDrawer(false);
+      $('btn-preview').focus({preventScroll:true});
+    }
+  });
+
+  document.addEventListener('click', event => {
+    for (const id of HEADER_DROPDOWNS) {
+      if (!$(id).parentElement.contains(event.target)) setHeaderPanel(id, false);
+    }
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented || $('first-guide').classList.contains('open')) return;
+    const active = document.querySelector('header .top-menu-button[aria-expanded="true"]');
+    if (!active) return;
+    closeHeaderPanels();
+    active.focus();
+  });
+}
+
 function init() {
   initMonitorVolume();
   loadPresetList();
@@ -11718,19 +11838,9 @@ function init() {
   $('btn-theme-toggle').addEventListener('click', toggleTheme);
   $('btn-theme-header').addEventListener('click', toggleTheme);
 
-  // Settings dropdown
-  const settingsBtn = $('btn-settings');
-  const settingsDropdown = $('settings-dropdown');
-  settingsBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    settingsDropdown.classList.toggle('open');
-    $('files-dropdown').classList.remove('open');
-  });
-  document.addEventListener('click', (e) => {
-    if (!$('settings-menu').contains(e.target)) settingsDropdown.classList.remove('open');
-  });
+  initHeaderMenus();
   $('btn-docs-settings').addEventListener('click', () => {
-    settingsDropdown.classList.remove('open');
+    setHeaderPanel('settings-dropdown', false);
     $('docs-overlay').classList.add('open');
   });
   initFirstGuide();
@@ -11781,7 +11891,7 @@ function init() {
   $('btn-share').addEventListener('click', doSharePreset);
   $('btn-gallery').addEventListener('click', openGallery);
   $('btn-restore').addEventListener('click', doRestore);
-  $('btn-import-file').addEventListener('click', () => { $('files-dropdown').classList.remove('open'); doImportPresetFile(); });
+  $('btn-import-file').addEventListener('click', doImportPresetFile);
   $('import-preset-input').addEventListener('change', handleImportPresetFile);
 
   // Gallery modal
@@ -11961,25 +12071,6 @@ function init() {
   // Keyboard shortcuts
   initKeyboardShortcuts();
 
-  // ── Files Dropdown ──────────────────────────────────────────────────────────
-  const filesBtn = $('btn-files');
-  const filesDropdown = $('files-dropdown');
-  filesBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    filesDropdown.classList.toggle('open');
-    $('settings-dropdown').classList.remove('open');
-  });
-  document.addEventListener('click', () => { filesDropdown.classList.remove('open'); });
-  filesDropdown.addEventListener('click', (e) => {
-    // keep open when interacting with inputs/selects/toggles inside
-    if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT' && !e.target.classList.contains('toggle')) {
-      // only close on preset action items
-      if (e.target.classList.contains('file-menu-item') || e.target.id === 'btn-render-files') {
-        filesDropdown.classList.remove('open');
-      }
-    }
-    e.stopPropagation();
-  });
   $('btn-render-files').addEventListener('click', openRenderInfo);
   $('render-info-close').addEventListener('click', () => $('render-info-overlay').classList.remove('open'));
   $('render-info-overlay').addEventListener('click', event => {
@@ -12014,22 +12105,6 @@ function init() {
     });
   });
 
-  // ── Hamburger / Responsive Sidebar ──────────────────────────────────────────
-  const hamburgerBtn = $('btn-hamburger');
-  const sidebar = document.querySelector('aside');
-  const backdrop = $('sidebar-backdrop');
-  function closeSidebar() { sidebar.classList.remove('sidebar-open'); backdrop.classList.remove('open'); }
-  hamburgerBtn.addEventListener('click', () => {
-    sidebar.classList.toggle('sidebar-open');
-    backdrop.classList.toggle('open');
-  });
-  backdrop.addEventListener('click', closeSidebar);
-  $('preset-list').addEventListener('click', event => {
-    if (sidebar.classList.contains('sidebar-open') && event.target.closest('.preset-item')) {
-      closeSidebar();
-      $('btn-preview').focus({preventScroll:true});
-    }
-  });
 
 }
 
