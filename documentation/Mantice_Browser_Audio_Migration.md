@@ -803,3 +803,5 @@ The production Pages artifact passed the preset collection and general static br
 Plan to promote the combined dev DSP profile and the corrected Harmonic Lantern overtone routing to main. Preserve production Pages publishing and sharing configuration and retain the established single-preset export path. Build and verify the production site before starting the compact Play view separately on dev.
 
 The production-shaped build passed 13 DSP checks, nine Python checks, and Chromium tests for combined preset playback, live edits, both Journey render modes, standard WAV, saved presets, and shared links. Normal static playback and export sent no Railway requests. The release preserves the existing production Pages workflow, share origin, and main catalog. Next, push main and verify the deployed profile.
+
+GitHub Pages deployed 0812615 successfully. Chromium confirmed the combined profile on the public site, played the four verification presets, and rendered both combined and stock Journey WAVs. The comparison page uses a production-appropriate label for its link back to Mantice.
