@@ -859,3 +859,9 @@ Added matching line icons and hover and keyboard-focus labels for the three top-
 Plan to add a small Play and Stop pair to the sticky header, visually grouped apart from the menu icons. Reuse the same transport and interruption handlers as the Play panel. Verify the pair while scrolling on desktop and narrow phones. Keep main unchanged.
 
 Added a grouped Play/Stop pair beside the header menus, with the same playback and cancellation handlers as the larger controls. Browser testing found that the zoom code constrained mobile body height and let the sticky header scroll off near the document end. Mobile now uses natural document height and keeps the header at a stable touch size when the editor is zoomed. Chromium verified playback and Stop from the bottom at desktop and mobile widths, including 320 px at 150% editor zoom. Next, push dev and verify the live pinned transport.
+
+### Inline support message after audio export on dev
+
+Plan to show an optional inline message beside the success confirmation once Mantice has started downloading a preset or Journey audio export. Use the existing support state, snooze, opt-out, and frequency cap. Allow the first eligible dev export to show the trial and keep the prompt disabled on main. Verify downloads and suppression on the dev build and hosted site.
+
+Preset and Journey exports now share the inline offer on dev. It appears after the file download starts and leaves keyboard focus alone until the user acts. The offer uses the same local support preferences and annual cap, and will not reappear on consecutive exports. Chromium verified real WAV downloads, dismissal, and opt-out across reloads. The static Pages smoke suite and support checks passed. Next, push dev and verify the hosted rollout and unchanged main ref.

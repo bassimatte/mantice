@@ -184,6 +184,7 @@ def build(out: Path, share_origin: str, branch: str = "main") -> None:
     version = {"sha": sha, "repo": "https://github.com/bassimatte/mantice", "liveMasterDrive": "4x"}
     if branch == "dev":
         version["dspProfile"] = "combined"
+        version["inlineExportSupport"] = True
     write_json(data / "version.json", version)
     bundle_preset_runtime(out)
     print(f"Built {len(catalog) - len(gallery)} official and {len(gallery)} shared presets in {out}")
