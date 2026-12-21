@@ -26,9 +26,13 @@ const presets = [
     await page.addInitScript(() => localStorage.setItem("mantice_first_breath_complete_v1", "1"));
     await page.goto(root.href);
     await page.waitForFunction(() => browserPreset && currentParams && dspTrialTools);
-    const collection = page.getByRole("region", {name: "Drone Studies", exact: true});
-    assert.deepEqual(await collection.locator(".preset-item").allTextContents(), presets.map(([name]) => name));
-    assert.equal(await collection.locator("..").locator("summary").textContent(), "essentials");
+    const essentials = page.locator(".preset-category").filter({has:page.getByText("essentials",{exact:true})});
+    const morphingCategory = page.locator("#preset-category-morphing");
+    assert.equal(await page.getByText("Drone Studies", {exact:true}).count(), 0);
+    for (const [name] of presets) {
+      assert.equal(await essentials.locator(":scope > .preset-item").filter({hasText:new RegExp("^" + name + "$")}).count(), 1);
+    }
+    assert.ok(await morphingCategory.evaluate(el => el.previousElementSibling?.querySelector("summary").textContent === "essentials"));
     const gesture = page.locator("#preset-gesture");
     const slider = gesture.locator("input");
 
@@ -70,8 +74,18 @@ const presets = [
       assert.equal(await slider.inputValue(), String(initial));
       await page.evaluate(() => doPreview({seed: 41001}));
       await waitForAudio();
+      if (name === "Harmonic Lantern") {
+        assert.equal(await page.evaluate(() => currentParams.layers[1].band), "mid");
+      }
+      const voiceKey = await page.evaluate(() => browserSession.voice.key);
       await slider.fill("100");
       await page.waitForTimeout(500);
+      if (name === "Harmonic Lantern") {
+        assert.deepEqual(await page.evaluate(() => {
+          const {fm_index, volume_db} = currentParams.layers[1];
+          return [fm_index, volume_db, dspVariants.includes("gestures") ? browserSession.voice.key : null];
+        }), [3.2, 3, (await page.evaluate(() => dspVariants.includes("gestures"))) ? voiceKey : null]);
+      }
       await waitForAudio();
       await page.evaluate(() => doUndo());
       assert.equal(await slider.inputValue(), String(initial));
@@ -91,13 +105,12 @@ const presets = [
     }
 
     await load("Simple Drone");
-    assert.ok(await gesture.isHidden());
-    const shortcut = collection.getByRole("link", {name: "Open Night Crossing in Morphing"});
+    assert.ok(await gesture.getByRole("slider", {name: "FM depth"}).isVisible());
+    const shortcut = morphingCategory.getByRole("link", {name: "Night Crossing", exact:true});
     await shortcut.click();
+    await page.locator("#journey-card").getByRole("button", {name: "Night Crossing", exact: true}).waitFor();
     await page.waitForFunction(() => currentJourney.steps.length === 3);
-    const morphing = page.locator("#journey-card");
-    assert.ok(await morphing.getByRole("button", {name: "Night Crossing", exact: true}).isVisible());
-    assert.ok(await morphing.locator("h2").evaluate(el => el === document.activeElement));
+    assert.ok(await page.locator("#journey-card h2").evaluate(el => el === document.activeElement));
     const journey = await page.evaluate(() => ({
       steps: currentJourney.steps.map(step => [
         step.presetName, step.holdMin * 60, step.morphMin * 60, Boolean(step.presetParams),
@@ -110,9 +123,11 @@ const presets = [
       loop: "none",
       total: 81,
     });
+    await page.evaluate(() => { currentJourney.steps[0].holdMin += 1; });
     page.once("dialog", dialog => dialog.dismiss());
     await shortcut.click();
-    assert.equal(await page.evaluate(() => _journeyTotalSeconds()), 81);
+    assert.equal(await page.evaluate(() => _journeyTotalSeconds()), 141);
+    await page.evaluate(() => { currentJourney.steps[0].holdMin -= 1; });
     // Start the full Journey, then export it through both crossfades.
     await page.evaluate(() => { doPreview(); });
     await page.waitForFunction(() => $("status").textContent.includes("Browser Audio journey · seed"));

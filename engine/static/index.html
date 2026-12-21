@@ -157,27 +157,82 @@ header {
   border-bottom: 1px solid var(--border);
   gap: 12px;
   position: relative;
+  z-index: 20;
 }
 .header-brand {
   display: flex;
   align-items: baseline;
   gap: 8px;
 }
+.header-brand { flex: 1; }
 .header-transport {
+  display: flex;
+  flex: none;
+  margin-inline-end: 8px;
+  overflow: visible;
+}
+.header-transport .top-menu-button {
+  background: var(--surface2);
+  border-radius: 0;
+}
+.header-transport .top-menu-button:first-child {
+  color: var(--accent);
+  border-radius: 5px 0 0 5px;
+}
+.header-transport .top-menu-button:last-child {
+  color: var(--text-dim);
+  border-radius: 0 5px 5px 0;
+  margin-inline-start: -1px;
+}
+.header-transport .top-menu-button:is(:hover, :focus-visible) {
+  z-index: 1;
+  background: var(--accent-glow);
+  color: var(--accent);
+}
+
+#play-panel {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: grid;
+  gap: 7px;
+  flex: none;
+  padding: 9px 12px;
+}
+.play-heading, .play-controls {
   display: flex;
   align-items: center;
   gap: 8px;
-  position: absolute;
-  left: calc(220px + (100% - 220px) / 2);
-  transform: translateX(-50%);
+  min-width: 0;
 }
+.play-heading { justify-content: space-between; }
+.play-controls { flex-wrap: wrap; }
+.play-controls .transport-btn {
+  width: auto;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.play-controls .transport-btn, #btn-edit-preset {
+  min-height: 34px;
+  padding: 0 10px;
+}
+#btn-edit-preset { flex: none; width: auto; }
+#play-panel .monitor-volume { min-width: 0; }
+#play-panel #status {
+  color: var(--text-dim);
+  font-size: 10px;
+  min-height: 1.35em;
+  overflow-wrap: anywhere;
+}
+#preset-gesture[hidden] { display: none; }
+#preset-gesture .param-row { grid-template-columns: max-content minmax(0, 1fr) 40px; margin: 0; }
+#preset-gesture-slider { margin: 8px 0; touch-action: pan-y; }
 .monitor-volume {
   display: flex;
   align-items: center;
   gap: 5px;
   min-width: 142px;
 }
-.monitor-mobile { display: none; }
 .monitor-mute {
   width: 26px;
   height: 26px;
@@ -230,9 +285,6 @@ header {
 .monitor-volume.boosted .monitor-mute {
   color: var(--engine-fm);
 }
-header .status {
-  margin-left: auto;
-}
 header h1 {
   font-size: 16px;
   font-weight: 700;
@@ -255,22 +307,12 @@ header h1 {
 .creator-link:focus-visible {
   color: var(--accent);
 }
-header .status {
-  margin-left: auto;
-  font-size: 10px;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  background: var(--surface2);
-  padding: 3px 8px;
-  border: 1px solid var(--border);
-}
 .now-playing {
-  font-size: 11px;
+  flex: 1;
+  font-size: 14px;
   color: var(--accent);
   font-weight: 700;
-  letter-spacing: 0.05em;
-  max-width: 200px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -299,10 +341,105 @@ header .status {
 .settings-menu {
   position: relative;
 }
-#btn-settings {
-  width: 28px;
-  height: 28px;
-  font-size: 16px;
+.top-menu-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.top-menu-button:hover, .top-menu-button[aria-expanded="true"] { border-color: var(--accent); }
+.top-menu-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.top-menu-button::after {
+  content: attr(aria-label);
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 2100;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface2);
+  color: var(--text);
+  font: 600 12px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+  visibility: hidden;
+  pointer-events: none;
+}
+.top-menu-button:focus-visible:not([aria-expanded="true"])::after { visibility: visible; }
+@media (hover: hover) {
+  .top-menu-button:hover:not([aria-expanded="true"])::after { visibility: visible; }
+}
+
+.top-menu-icon { position: relative; width: 18px; height: 18px; }
+.top-menu-icon::before, .top-menu-icon::after { position: absolute; content: ''; }
+.top-menu-icon--play::before {
+  top: 3px;
+  left: 6px;
+  border: solid transparent;
+  border-width: 6px 0 6px 10px;
+  border-left-color: currentColor;
+}
+.top-menu-icon--stop::before {
+  inset: 4px;
+  border: 1.5px solid currentColor;
+  border-radius: 1px;
+}
+
+.top-menu-icon--presets::before {
+  inset: 3px 2px 3px 4px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  box-shadow: -2px -2px 0 -0.5px currentColor;
+}
+.top-menu-icon--presets::after {
+  top: 8px;
+  left: 7px;
+  width: 5px;
+  height: 1.5px;
+  background: currentColor;
+}
+.top-menu-icon--export {
+  background: linear-gradient(currentColor, currentColor) center bottom 1px / 14px 1.5px no-repeat;
+}
+.top-menu-icon--export::before {
+  top: 2px;
+  left: 8px;
+  width: 2px;
+  height: 9px;
+  background: currentColor;
+}
+.top-menu-icon--export::after {
+  top: 5px;
+  left: 5px;
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.top-menu-icon--settings::before {
+  top: 4px;
+  left: 2px;
+  width: 14px;
+  height: 1.5px;
+  background: currentColor;
+  box-shadow: 0 4.5px currentColor, 0 9px currentColor;
+}
+.top-menu-icon--settings::after {
+  top: 2.5px;
+  left: 5px;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 4px 4.5px currentColor, -1px 9px currentColor;
 }
 .settings-dropdown {
   display: none;
@@ -364,11 +501,6 @@ header .status {
 .files-menu-wrapper {
   position: relative;
 }
-#btn-files {
-  width: 28px;
-  height: 28px;
-  font-size: 15px;
-}
 .files-dropdown {
   display: none;
   position: absolute;
@@ -383,6 +515,24 @@ header .status {
   box-shadow: 0 4px 16px rgba(0,0,0,0.4);
 }
 .files-dropdown.open { display: block; }
+#preset-actions .file-menu-item, #btn-browse-presets {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  background: transparent;
+  border: 0;
+  text-align: left;
+}
+#preset-actions .file-menu-item:hover, #btn-browse-presets:hover {
+  background: var(--accent-glow);
+  color: var(--accent);
+}
+#mobile-preset-actions { margin: 0 0 8px; }
+#mobile-preset-actions summary {
+  padding: 9px 10px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
 .dropdown-section-label {
   font-size: 10px;
   color: var(--accent);
@@ -428,10 +578,8 @@ aside h3 {
 }
 .preset-category summary::-webkit-details-marker { display: none; }
 .preset-category summary:hover { color: var(--accent); }
-.preset-collection { margin: 4px 8px 8px 20px; border-left: 1px solid var(--border); }
-.preset-collection h3 { margin: 0; padding: 4px 8px; font-size: 11px; }
-.preset-collection-link { display: block; padding: 4px 8px; color: var(--accent); font-size: 10px; }
-.preset-item {
+.preset-journey-link { display: block; text-decoration: none; }
+.preset-item, .preset-journey-link {
   padding: 3px 12px 3px 20px;
   font-size: 10px;
   color: var(--text-dim);
@@ -442,7 +590,7 @@ aside h3 {
   border-left: 2px solid transparent;
   transition: all 0.1s;
 }
-.preset-item:hover { color: var(--text); border-left-color: var(--text-dim); background: var(--surface2); }
+.preset-item:hover, .preset-journey-link:hover, .preset-journey-link:focus-visible { color: var(--text); border-left-color: var(--text-dim); background: var(--surface2); }
 .preset-item.active { color: var(--accent); border-left-color: var(--accent); background: var(--accent-glow); }
 
 /* ── Preset source sections (Official / Community) ── */
@@ -707,6 +855,10 @@ aside h3 {
 }
 .btn-outline:hover { background: var(--accent-glow); }
 
+@media (min-width: 769px) {
+  main { scroll-padding-top: calc(12px + var(--play-panel-height, 120px)); }
+}
+
 /* ── Main ───────────────────────────────────────── */
 main {
   overflow-y: auto;
@@ -879,21 +1031,6 @@ main {
 }
 
 /* ── Hamburger & Responsive ────────────────────── */
-.hamburger {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--text);
-  font-size: 16px;
-  cursor: pointer;
-  margin-left: 8px;
-}
-.hamburger:hover { border-color: var(--accent); color: var(--accent); }
-.mobile-now-playing { display: none; }  /* hidden on desktop */
 .sidebar-backdrop {
   display: none;
   position: fixed;
@@ -905,6 +1042,7 @@ main {
 
 @media (max-width: 768px) {
   body {
+    --mobile-header-offset: calc(48px / var(--app-zoom, 1));
     display: block;
     overflow-y: auto;
     overflow-x: hidden;
@@ -913,10 +1051,9 @@ main {
     min-height: 100dvh;
     -webkit-overflow-scrolling: touch;
   }
-  .hamburger { display: flex; }
   aside {
     position: fixed;
-    top: 40px;
+    top: var(--mobile-header-offset);
     left: 0;
     bottom: 0;
     width: 260px;
@@ -924,82 +1061,61 @@ main {
     transform: translateX(-100%);
     transition: transform 0.2s ease;
   }
+  #preset-sidebar { overscroll-behavior: contain; }
   aside.sidebar-open { transform: translateX(0); }
+  html:has(#preset-sidebar.sidebar-open) { overflow: hidden; }
 
   /* Header: hide brand text, keep controls compact */
   header {
+    zoom: calc(1 / var(--app-zoom, 1));
     position: sticky;
     top: 0;
     z-index: 900;
     gap: 6px;
     padding: 0 8px;
     flex-wrap: nowrap;
-    height: 40px;
+    height: 48px;
     justify-content: space-between;
   }
   .header-brand h1 { font-size: 12px; letter-spacing: 0.1em; }
   .header-byline { display: none; }
-  .header-transport {
-    position: static;
-    transform: none;
-    left: auto;
-    flex: 1;
-    justify-content: center;
-  }
-  .monitor-desktop { display: none; }
-  .monitor-mobile {
-    display: flex;
-    min-width: 112px;
-    justify-content: flex-end;
-  }
-  .monitor-mobile input[type="range"] {
-    width: 72px;
-    min-height: 32px;
-    touch-action: pan-y;
-  }
-  .monitor-mobile .monitor-volume-value { display: none; }
-  .monitor-mobile .monitor-mute {
-    width: 32px;
-    height: 32px;
-  }
-  header .status { display: none; }
-  .now-playing { display: none; }
+  #play-panel { top: var(--mobile-header-offset); padding: 7px 9px; }
+  #play-panel .monitor-volume input[type="range"] { width: 62px; touch-action: pan-y; }
+  #play-panel .monitor-volume-value { display: none; }
+  #play-panel .monitor-mute { width: 32px; height: 32px; }
+  #play-panel .transport-btn, #btn-edit-preset { min-height: 44px; }
+  #preset-gesture-slider { margin: 0; }
+  main [id].card-collapsible { scroll-margin-top: calc(var(--mobile-header-offset) + 4px + var(--play-panel-height, 140px)); }
   .zoom-btn { display: none; }
-  /* Files and Settings buttons stay visible on mobile */
-  #btn-files  { display: flex; }
-  #btn-settings { display: flex; }
-  /* Order the header wrappers: files | presets(hamburger) | settings */
-  .files-menu-wrapper { order: 96; }
-  .hamburger { order: 97; }
-  .settings-menu { order: 98; }
-
-  /* Preset name bar below header */
-  .mobile-now-playing {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    position: sticky;
-    top: 40px;
-    z-index: 899;
-    background: var(--bg2);
-    border-bottom: 1px solid var(--border);
-    text-align: center;
-    font-size: 11px;
-    letter-spacing: 0.08em;
-    color: var(--accent);
-    padding: 3px 8px;
-    min-height: 18px;
-    line-height: 18px;
+  .top-menu-button { width: 44px; height: 44px; }
+  .header-transport { margin-inline-end: 0; }
+  .header-brand { min-width: 0; gap: 4px; }
+  .header-brand .dirty-badge {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    margin-left: 1px;
+    font-size: 0;
+    border-radius: 50%;
   }
-  #mobile-now-playing {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .settings-dropdown .zoom-btn { display: flex; }
+  .files-dropdown, .settings-dropdown {
+    position: fixed;
+    top: 54px;
+    right: 8px;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 62px);
+    overflow: auto;
   }
-
-  /* Now-playing and status hidden on mobile (save space) */
+  .settings-dropdown.open { max-height: calc(100dvh - 62px); }
+  .sidebar-backdrop { top: var(--mobile-header-offset); }
+  @media (max-width: 360px) {
+    header { gap: 4px; padding-inline: 6px; }
+    .header-brand h1 { font-size: 11px; letter-spacing: 0.04em; }
+    .header-brand .dirty-badge { position: absolute; left: 6px; bottom: 4px; }
+  }
+  #preset-actions .file-menu-item { min-height: 44px; }
 
   /* Main content — no scroll container, flows naturally */
   main {
@@ -1389,8 +1505,7 @@ button:disabled {
   .mood-btn,
   .tag-btn,
   .docs-tab,
-  .zoom-btn,
-  .hamburger {
+  .zoom-btn {
     min-height: 44px;
     min-width: 44px;
   }
@@ -2136,6 +2251,10 @@ button:disabled {
   padding:2px 6px; font-size:10px; border-radius:3px; flex:1;
 }
 </style>
+<link rel="stylesheet" href="./browser-audio/studio.css">
+<script>
+const openTidalGlass = new URLSearchParams(location.search).get('view') === 'tidal-glass';
+</script>
 </head>
 <body>
 <dialog id="problem-dialog" aria-labelledby="problem-title">
@@ -2167,45 +2286,46 @@ button:disabled {
         Matteo Bassi
       </a>
     </span>
-    <span class="dirty-badge" id="dirty-indicator" style="display:none">MODIFIED</span>
+    <span class="dirty-badge" id="dirty-indicator" title="Preset modified" style="display:none">MODIFIED</span>
   </div>
-  <button class="hamburger" id="btn-hamburger">☰</button>
-  <div class="header-transport">
-    <button class="transport-btn btn-preview" id="btn-preview" title="Play [A]">▶</button>
-    <button class="transport-btn btn-stop" id="btn-stop" title="Stop [S]">⏹</button>
-    <div class="monitor-volume monitor-desktop" title="Listening volume only — presets and downloads are unchanged">
-      <button class="monitor-mute" type="button" data-monitor-mute aria-label="Mute monitor" aria-pressed="false">🔊</button>
-      <input type="range" min="-40" max="6" step="1" value="0" data-monitor-volume aria-label="Monitor volume">
-      <span class="monitor-level" data-monitor-level role="meter" aria-label="Monitor output level" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60"><span class="monitor-level-fill"></span></span>
-      <span class="monitor-volume-value" data-monitor-value>0 dB</span>
-    </div>
-    <span id="live-indicator" title="Applying changes…"></span>
-    <svg class="progress-ring" id="progress-ring" viewBox="0 0 64 64" style="display:none">
-      <circle class="ring-bg" cx="32" cy="32" r="28"/>
-      <circle class="ring-fill" id="progress-ring-fill" cx="32" cy="32" r="28" stroke-dasharray="175.93" stroke-dashoffset="175.93"/>
-    </svg>
+  <div class="header-transport" role="group" aria-label="Playback">
+    <button class="top-menu-button" id="btn-header-play" type="button" aria-label="Play audio">
+      <span class="top-menu-icon top-menu-icon--play" aria-hidden="true"></span>
+    </button>
+    <button class="top-menu-button" id="btn-header-stop" type="button" aria-label="Stop audio">
+      <span class="top-menu-icon top-menu-icon--stop" aria-hidden="true"></span>
+    </button>
   </div>
-  <span class="now-playing" id="now-playing"></span>
-  <span class="status" id="status">READY</span>
-  <div class="files-menu-wrapper" id="files-menu-wrapper">
-    <button class="zoom-btn" id="btn-files" title="Files">◳</button>
-    <div class="files-dropdown" id="files-dropdown">
+  <div class="files-menu-wrapper" id="presets-menu-wrapper">
+    <button class="top-menu-button" id="btn-hamburger" type="button" aria-label="Presets" aria-controls="preset-dropdown" aria-expanded="false">
+      <span class="top-menu-icon top-menu-icon--presets" aria-hidden="true"></span>
+    </button>
+    <div class="files-dropdown" id="preset-dropdown" aria-label="Preset actions">
       <div class="dropdown-section-label">Presets</div>
-      <div class="file-menu-item" id="btn-restore">↺ Default</div>
-      <div class="file-menu-item" id="btn-share">🔗 Share</div>
-      <div class="file-menu-item" id="btn-gallery">🎨 Gallery</div>
-      <div class="file-menu-item" id="btn-export">⬇ Download</div>
-      <div class="file-menu-item" id="btn-import-file">📂 Load</div>
-      <input type="file" id="import-preset-input" accept=".yaml,.yml" style="display:none">
-      <div class="settings-divider"></div>
+      <button class="file-menu-item" id="btn-browse-presets" type="button">Browse presets</button>
+      <div id="preset-actions">
+        <button class="file-menu-item" id="btn-gallery" type="button">Gallery</button>
+        <button class="file-menu-item" id="btn-import-file" type="button">Import preset</button>
+        <button class="file-menu-item" id="btn-export" type="button">Download preset</button>
+        <button class="file-menu-item" id="btn-share" type="button">Share preset</button>
+        <button class="file-menu-item" id="btn-restore" type="button">Restore defaults</button>
+        <input type="file" id="import-preset-input" accept=".yaml,.yml" hidden>
+      </div>
+    </div>
+  </div>
+  <div class="files-menu-wrapper" id="files-menu-wrapper">
+    <button class="top-menu-button" id="btn-files" type="button" aria-label="Export Audio" aria-controls="files-dropdown" aria-expanded="false">
+      <span class="top-menu-icon top-menu-icon--export" aria-hidden="true"></span>
+    </button>
+    <div class="files-dropdown" id="files-dropdown" aria-label="Export audio">
       <div class="dropdown-section-label">Export Audio</div>
       <div class="settings-row">
-        <span class="settings-label">Duration</span>
+        <label class="settings-label" for="duration">Duration</label>
         <input type="number" id="duration" value="60" min="5" max="3600" style="width:60px; font-size:11px; background:var(--surface); color:var(--text); border:1px solid var(--border); padding:2px 4px;">
         <span style="font-size:11px; color:var(--text-dim)">s</span>
       </div>
       <div class="settings-row">
-        <span class="settings-label">Format</span>
+        <label class="settings-label" for="format">Format</label>
         <select id="format" style="font-size:11px; background:var(--surface); color:var(--text); border:1px solid var(--border); padding:2px 4px;">
           <option value="wav">WAV</option>
           <option value="flac">FLAC</option>
@@ -2214,34 +2334,39 @@ button:disabled {
         </select>
       </div>
       <div class="settings-row">
-        <span class="settings-label">Hi-Res</span>
-        <div class="toggle" id="hires-toggle" title="48 kHz. WAV and FLAC preserve 24-bit samples."></div>
-        <span style="font-size:10px; color:var(--text-dim)">48 kHz</span>
+        <span class="settings-label">Quality</span>
+        <button type="button" class="toggle" id="hires-toggle" aria-pressed="false" aria-label="High-resolution audio" title="48 kHz. WAV and FLAC preserve 24-bit samples."></button>
+        <span style="font-size:10px; color:var(--text-dim)">Hi-Res · 48 kHz</span>
       </div>
       <div class="settings-row">
         <span class="settings-label">Loudness</span>
-        <div class="toggle on" id="normalize-loudness-toggle" data-state="1" title="Target −18 LUFS with at most +9 dB gain and a −1 dBTP ceiling"></div>
+        <button type="button" class="toggle on" id="normalize-loudness-toggle" data-state="1" aria-pressed="true" aria-label="Balance loudness" title="Target −18 LUFS with at most +9 dB gain and a −1 dBTP ceiling"></button>
         <span id="normalize-loudness-label" style="font-size:10px; color:var(--text-dim)">Balanced</span>
       </div>
       <div class="settings-row" style="margin-top:4px">
-        <button class="btn btn-outline btn-render" id="btn-render-files" style="width:100%; font-size:11px; padding:5px 0">⬤ Render &amp; Download</button>
+        <button class="btn btn-outline btn-render" id="btn-render-files" style="width:100%; font-size:11px; padding:5px 0">Export Audio</button>
       </div>
     </div>
   </div>
   <div class="settings-menu" id="settings-menu">
-    <button class="zoom-btn" id="btn-settings" title="Settings">⚙</button>
-    <div class="settings-dropdown" id="settings-dropdown">
+    <button class="top-menu-button" id="btn-settings" type="button" aria-label="Settings" aria-controls="settings-dropdown" aria-expanded="false">
+      <span class="top-menu-icon top-menu-icon--settings" aria-hidden="true"></span>
+    </button>
+    <div class="settings-dropdown" id="settings-dropdown" aria-label="Settings">
+      <div class="dropdown-section-label">Settings</div>
+      <div class="dropdown-section-label">Appearance</div>
       <div class="settings-row">
         <span class="settings-label">Zoom</span>
-        <button class="zoom-btn" id="btn-zoom-out" title="Zoom out (Ctrl+-)">−</button>
+        <button class="zoom-btn" id="btn-zoom-out" aria-label="Zoom out" title="Zoom out (Ctrl+-)">−</button>
         <span id="zoom-pct-display" style="font-size:9px; color:var(--text-dim); min-width:30px; text-align:center; font-family:'Space Mono',monospace;">110%</span>
-        <button class="zoom-btn" id="btn-zoom-in" title="Zoom in (Ctrl+=)">+</button>
+        <button class="zoom-btn" id="btn-zoom-in" aria-label="Zoom in" title="Zoom in (Ctrl+=)">+</button>
       </div>
       <div class="settings-row">
         <span class="settings-label">Theme</span>
-        <button class="zoom-btn" id="btn-theme-header" title="Toggle dark/light mode">◑</button>
+        <button class="zoom-btn" id="btn-theme-header" aria-label="Toggle light or dark theme" title="Toggle dark/light mode">◑</button>
       </div>
       <div class="settings-divider"></div>
+      <div class="dropdown-section-label">Help</div>
       <div class="settings-row">
         <button class="settings-info-btn" id="btn-docs-settings">ⓘ Info &amp; Docs</button>
       </div>
@@ -2268,16 +2393,6 @@ button:disabled {
     </div>
   </div>
 </header>
-<div class="mobile-now-playing">
-  <span id="mobile-now-playing"></span>
-  <div class="monitor-volume monitor-mobile" title="Listening volume only — presets and downloads are unchanged">
-    <button class="monitor-mute" type="button" data-monitor-mute aria-label="Mute monitor" aria-pressed="false">🔊</button>
-    <input type="range" min="-40" max="6" step="1" value="0" data-monitor-volume aria-label="Monitor volume">
-    <span class="monitor-level" data-monitor-level role="meter" aria-label="Monitor output level" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60"><span class="monitor-level-fill"></span></span>
-    <span class="monitor-volume-value" data-monitor-value>0 dB</span>
-  </div>
-</div>
-
 <!-- Docs Modal -->
 <div class="docs-overlay" id="docs-overlay">
   <div class="docs-modal">
@@ -2885,7 +3000,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
           <tr><td>🔒 Lock seed</td><td>Click the lock icon next to seed to get reproducible results across previews</td></tr>
           <tr><td>📁 File menu</td><td>Click "File ▾" at the bottom of the sidebar for Save, Save As, Restore, Export</td></tr>
           <tr><td>🎛 Collapse cards</td><td>Click any section header (Settings, Binaural, Reverb, Earth&Air) to collapse/expand</td></tr>
-          <tr><td>📱 Mobile</td><td>Use the ☰ hamburger menu on small screens to toggle the sidebar</td></tr>
+          <tr><td>📱 Mobile</td><td>Use Presets on small screens to open the preset browser</td></tr>
         </table>
       </div>
 
@@ -2958,7 +3073,10 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
   </div>
 </div>
 
-<aside>
+<aside id="preset-sidebar" aria-label="Presets">
+  <details id="mobile-preset-actions" hidden>
+    <summary>Preset actions</summary>
+  </details>
   <div class="sidebar-section">
     <h3>Generator</h3>
     <div class="mood-grid" id="mood-grid">
@@ -3033,7 +3151,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
     <summary>Filter by tag</summary>
     <div class="tag-filter" id="tag-filter"></div>
   </details>
-  <div id="preset-list">
+  <div id="preset-list" tabindex="-1">
     <!-- Loading skeleton shown until presets load -->
     <div class="preset-loading" id="preset-loading">
       <div style="padding: 12px; color: var(--text-dim); font-size: 11px; text-align: center;">
@@ -3045,27 +3163,49 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
 <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
 
 <main>
+  <section class="card" id="play-panel" aria-label="Play">
+    <div class="play-heading">
+      <span class="now-playing" id="now-playing">Choose a preset</span>
+      <button class="btn btn-outline" type="button" id="btn-edit-preset" aria-controls="layers-card">Edit</button>
+    </div>
+    <div class="play-controls">
+      <button class="transport-btn btn-preview" id="btn-preview" title="Play [A]">Play</button>
+      <button class="transport-btn btn-stop" id="btn-stop" title="Stop [S]">Stop</button>
+      <div class="monitor-volume" title="Listening volume only — presets and downloads are unchanged">
+        <button class="monitor-mute" type="button" data-monitor-mute aria-label="Mute monitor" aria-pressed="false">🔊</button>
+        <input type="range" min="-40" max="6" step="1" value="0" data-monitor-volume aria-label="Monitor volume">
+        <span class="monitor-level" data-monitor-level role="meter" aria-label="Monitor output level" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60"><span class="monitor-level-fill"></span></span>
+        <span class="monitor-volume-value" data-monitor-value>0 dB</span>
+      </div>
+      <span id="live-indicator" title="Applying changes…"></span>
+      <svg class="progress-ring" id="progress-ring" viewBox="0 0 64 64" style="display:none">
+        <circle class="ring-bg" cx="32" cy="32" r="28"/>
+        <circle class="ring-fill" id="progress-ring-fill" cx="32" cy="32" r="28" stroke-dasharray="175.93" stroke-dashoffset="175.93"/>
+      </svg>
+    </div>
+    <div id="preset-gesture" hidden>
+      <div class="param-row">
+        <label id="preset-gesture-label" for="preset-gesture-slider"></label>
+        <input type="range" id="preset-gesture-slider" min="0" max="100" step="1" aria-describedby="preset-gesture-hint">
+        <output class="value" id="preset-gesture-value" for="preset-gesture-slider"></output>
+      </div>
+      <div id="preset-gesture-hint"></div>
+    </div>
+    <div id="status" role="status">READY</div>
+  </section>
+
   <!-- Visualizer -->
-  <div class="card">
+  <div class="card" id="play-visualizer">
     <h2>Visualizer</h2>
     <div class="visualizer-container">
-      <canvas id="aurora-canvas"></canvas>
+      <canvas id="aurora-canvas" aria-label="Live audio visualization"></canvas>
       <canvas id="spectrum-canvas"></canvas>
     </div>
   </div>
 
-  <div class="card" id="preset-gesture" hidden>
-    <div class="param-row">
-      <label id="preset-gesture-label" for="preset-gesture-slider"></label>
-      <input type="range" id="preset-gesture-slider" min="0" max="100" step="1" aria-describedby="preset-gesture-hint">
-      <output class="value" id="preset-gesture-value" for="preset-gesture-slider"></output>
-    </div>
-    <div id="preset-gesture-hint"></div>
-  </div>
-
   <!-- Layer Parameters -->
   <div class="card card-collapsible" id="layers-card">
-    <h2 style="margin:0">Layers</h2>
+    <h2 style="margin:0" tabindex="-1">Layers</h2>
     <!-- JI Tuning panel — sits above layer tabs -->
     <div id="tuning-panel">
       <div style="display:flex;align-items:center;gap:6px;">
@@ -3523,7 +3663,7 @@ const errorMonitor = (() => {
     });
     button.style.display = '';
     button.onclick = () => {
-      document.getElementById('settings-dropdown').classList.remove('open');
+      setHeaderPanel('settings-dropdown', false);
       if (!input.value) status.textContent = '';
       dialog.showModal();
     };
@@ -3607,17 +3747,21 @@ const errorMonitor = (() => {
   let zoomIdx = STEPS.indexOf(parseInt(localStorage.getItem('mantice-zoom')) || 110);
   if (zoomIdx < 0) zoomIdx = 4; // default 110%
 
+  const stackedLayout = matchMedia('(max-width: 768px)');
+
   function applyZoom() {
     const pct = STEPS[zoomIdx];
     document.body.style.zoom = pct + '%';
-    // Compensate body height so grid stays within physical viewport
-    document.body.style.height = (100 / (pct / 100)) + 'vh';
+    document.body.style.setProperty('--app-zoom', pct / 100);
+    // Keep the desktop grid at viewport height. Mobile scrolls a full-height document.
+    document.body.style.height = stackedLayout.matches ? 'auto' : (100 / (pct / 100)) + 'vh';
     localStorage.setItem('mantice-zoom', pct);
     const el = document.getElementById('zoom-pct-display');
     if (el) el.textContent = pct + '%';
   }
 
   applyZoom();
+  stackedLayout.addEventListener('change', applyZoom);
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey && (e.key === '=' || e.key === '+')) { e.preventDefault(); if (zoomIdx < STEPS.length - 1) { zoomIdx++; applyZoom(); } }
     if (e.ctrlKey && e.key === '-') { e.preventDefault(); if (zoomIdx > 0) { zoomIdx--; applyZoom(); } }
@@ -4331,9 +4475,8 @@ async function loadPresetList() {
 
   // Load default preset on first load
   if (allPresets.length && !currentParams) {
-    const isMobile = window.innerWidth <= 768;
-    const defaultName = 'Magnetic Tape';
-    const defaultPreset = allPresets.find(p => p.name === defaultName) || allPresets[0];
+    const featuredPreset = openTidalGlass && allPresets.find(p => isCollectionPreset(p.path, 'Tidal Glass'));
+    const defaultPreset = featuredPreset || allPresets.find(p => p.name === 'Magnetic Tape') || allPresets[0];
     loadPreset(
       defaultPreset.path,
       document.querySelector(`.preset-item[data-path="${defaultPreset.path}"]`),
@@ -4383,26 +4526,24 @@ function renderPresetList() {
   }
 
   function renderOfficialSection(list) {
-    if (!list.length) return '';
-    const renderItem = p => `<div class="preset-item" data-path="${escapeGalleryText(p.path)}" title="${escapeGalleryText((p.tags||[]).join(', '))}">${escapeGalleryText(p.name)}</div>`;
-    const inner = Object.entries(groupByCategory(list)).map(([cat, items]) => {
-      const studies = cat === 'essentials'
-        ? Object.keys(FACTORY_PRESET_GESTURES).map(name => items.find(p => isCollectionPreset(p.path, name))).filter(Boolean)
-        : [];
-      const collection = studies.length ? `
-        <section class="preset-collection" aria-labelledby="drone-studies-heading">
-          <h3 id="drone-studies-heading">Drone Studies</h3>
-          ${studies.map(renderItem).join('')}
-          <a class="preset-collection-link" id="drone-studies-journey" href="#journey-card">Open Night Crossing in Morphing</a>
-        </section>` : '';
-      return `<details class="preset-category" open>
+    const nightCrossing = MORPH_TEMPLATES.find(template => template.name === 'Night Crossing');
+    const hasNightCrossing = nightCrossing.scenes.every(scene =>
+      allPresets.some(preset => isCollectionPreset(preset.path, scene.name)));
+    if (!list.length && !hasNightCrossing) return '';
+
+    const morphing = hasNightCrossing ? `
+      <details class="preset-category" id="preset-category-morphing" open>
+        <summary>Morphing</summary>
+        <a class="preset-journey-link" id="night-crossing-journey" href="#journey-card">Night Crossing</a>
+      </details>` : '';
+    const groups = groupByCategory(list);
+    const inner = Object.entries(groups).map(([cat, items]) => `
+      <details class="preset-category" open>
         <summary>${escapeGalleryText(cat)}</summary>
-        ${collection}
-        ${items.filter(p => !studies.includes(p)).map(renderItem).join('')}
-      </details>`;
-    }).join('');
+        ${items.map(p => `<div class="preset-item" data-path="${escapeGalleryText(p.path)}" title="${escapeGalleryText((p.tags||[]).join(', '))}">${escapeGalleryText(p.name)}</div>`).join('')}
+      </details>${cat === 'essentials' ? morphing : ''}`).join('');
     return `<details class="preset-source-section" open>
-      <summary class="preset-source-header">Official</summary>${inner}
+      <summary class="preset-source-header">Official</summary>${inner}${groups.essentials ? '' : morphing}
     </details>`;
   }
 
@@ -4478,7 +4619,7 @@ function renderPresetList() {
   }
 
   // Official presets — load via API path
-  $('drone-studies-journey')?.addEventListener('click', openNightCrossing);
+  $('night-crossing-journey')?.addEventListener('click', openNightCrossing);
   container.querySelectorAll('.preset-item[data-path]').forEach(el => {
     el.addEventListener('click', () => loadPreset(el.dataset.path, el));
   });
@@ -4549,56 +4690,123 @@ function isCollectionPreset(path, name) {
   return path === file || path?.endsWith('/' + file);
 }
 
-function renderPresetGesture(params) {
-  const gesture = Object.entries(FACTORY_PRESET_GESTURES)
-    .find(([name]) => isCollectionPreset(currentPresetPath, name))?.[1];
-  const layer = gesture?.layer && params.layers.find(l => l.name === gesture.layer && l.type === gesture.type);
-  const card = $('preset-gesture');
-  card.hidden = !gesture || (Boolean(gesture.layer) && !layer) || (gesture.brightness && !dspTrialTools);
-  const slider = $('preset-gesture-slider');
-  slider.onchange = null;
-  if (card.hidden) return;
+function signatureFieldIsEditable(layer, field) {
+  const automated = field === 'position' ? 'granular_position' : field;
+  return Number.isFinite(layer[field]) && !layer.automation?.[automated]?.enabled;
+}
 
-  if (gesture.brightness) {
+function signatureForPreset(params) {
+  const authored = Object.entries(FACTORY_PRESET_GESTURES)
+    .find(([name]) => isCollectionPreset(currentPresetPath, name))?.[1];
+  if (authored?.layer) {
+    const layer = params.layers.find(l => l.name === authored.layer && l.type === authored.type && !l.muted);
+    const keys = authored.brightness ? ['fm_index', 'volume_db'] : authored.fields.map(([key]) => key);
+    if (layer && keys.every(key => signatureFieldIsEditable(layer, key))) return {...authored, layer, curated:true};
+  } else if (authored && params.reverb?.enabled && !params.automation?.reverb_mix?.enabled &&
+      !params.automation?.shimmer_wet?.enabled) {
+    return authored;
+  }
+
+  const level = layer => (layer.amp_max ?? 0.05) * 10 ** ((layer.volume_db ?? 0) / 20);
+  const layers = params.layers.filter(layer => !layer.muted).sort((a, b) => level(b) - level(a));
+  for (const layer of layers) {
+    const choices = {
+      granular: [['Motion', 'Spread the grains across more of the sample.', 'scatter', 0, 1]],
+      wavetable: layer.wavetable_scan_rate > 0
+        ? [['Scan speed', 'Change how fast the sound moves through the wavetable.', 'wavetable_scan_rate', 0, 0.3]]
+        : [['Wave position', 'Move between shapes in the wavetable.', 'wavetable_position', 0, 1]],
+      subtractive: [['Cutoff', 'Sweep the layer’s filter.', 'filter_cutoff', 40, 8000, true],
+        ['Detune', 'Move the oscillators farther apart in pitch.', 'detune_cents', 0, 30]],
+      fm: [['FM depth', 'Shape the amount of modulation in this layer.', 'fm_index', 0, 3.2]],
+    }[layer.type] || [];
+    const choice = choices.find(([, , key]) => signatureFieldIsEditable(layer, key) &&
+      (key !== 'filter_cutoff' || ['lp', 'hp', 'bp'].includes(layer.filter_type)));
+    if (choice) {
+      const [label, hint, key, low, ceiling, log] = choice;
+      const high = Math.max(ceiling, layer[key]);
+      return {label, hint, layer, fields:[[key, low, high, log]]};
+    }
+  }
+  if (layers.length && params.reverb?.enabled && !params.automation?.reverb_mix?.enabled) {
+    return {label:'Space', hint:'Blend in more of the preset’s reverb.', global:'reverb', fields:[['mix', 0, 1]]};
+  }
+  const layer = layers.find(layer => signatureFieldIsEditable(layer, 'volume_db'));
+  if (layer) return {label:'Layer level', hint:'Adjust this layer’s level in the mix.', layer, fields:[['volume_db', -60, 6]]};
+  if (layers.length && !params.automation?.saturation?.enabled) {
+    return {label:'Drive', hint:'Add harmonics with the master drive.', global:'drive', fields:[['saturation', 0, 1]]};
+  }
+  return null;
+}
+
+function renderPresetGesture(params) {
+  const gesture = params && !_morphingActive() ? signatureForPreset(params) : null;
+  const card = $('preset-gesture');
+  const panel = $('play-panel');
+  if (gesture?.layer?.type) panel.dataset.engine = gesture.layer.type;
+  else delete panel.dataset.engine;
+  card.hidden = !gesture || (gesture.brightness && !dspTrialTools);
+  const slider = $('preset-gesture-slider');
+  slider.onchange = slider.oninput = null;
+  if (card.hidden) return;
+  const {layer, global, brightness} = gesture;
+  const target = layer ?? (global === 'reverb' ? params.reverb : global === 'drive' ? params : params.shimmer);
+  if (brightness) {
     slider.value = Math.round(100 * dspTrialTools.lanternBrightnessPosition(layer.fm_index));
   } else {
-    const [field, min, max] = layer ? gesture.fields[0] : ['wet', 0, 0.3];
-    slider.value = Math.round(100 * ((layer || params.shimmer)[field] - min) / (max - min));
+    const [field, min, max, log] = gesture.fields?.[0] ?? ['wet', 0, 0.30];
+    const value = target[field];
+    const fraction = log ? Math.log(Math.max(min, value) / min) / Math.log(max / min) : (value - min) / (max - min);
+    slider.value = Math.round(100 * fraction);
   }
   $('preset-gesture-label').textContent = gesture.label;
-  $('preset-gesture-hint').textContent = gesture.hint;
-  const displayValue = () => { $('preset-gesture-value').textContent = slider.value + '%'; };
+  $('preset-gesture-hint').textContent = layer && !gesture.curated
+    ? layer.name + ' · ' + gesture.hint : gesture.hint;
+
+  const displayValue = () => {
+    const percent = slider.value + '%';
+    $('preset-gesture-value').textContent = percent;
+    slider.style.setProperty('--gesture-level', percent);
+  };
   slider.oninput = displayValue;
   displayValue();
 
   let gestureInProgress = false;
+  const setGlobal = (id, value) => {
+    $(id).value = value;
+    $(id.replace(/-slider$/, '') + '-val').textContent = value.toFixed(2);
+  };
   const applyGesture = () => {
-    const activeLayer = gesture.layer && currentParams.layers.find(l => l.name === gesture.layer && l.type === gesture.type);
-    if (gesture.layer && !activeLayer) {
+    if (params !== currentParams || (layer && !currentParams.layers.includes(layer))) {
       renderPresetGesture(currentParams);
       return;
     }
     if (!gestureInProgress) pushUndo();
     gestureInProgress = true;
     const fraction = Number(slider.value) / 100;
-    if (gesture.brightness) {
-      Object.assign(activeLayer, dspTrialTools.lanternBrightness(fraction));
-    } else if (activeLayer) {
-      for (const [key, low, high] of gesture.fields) {
-        activeLayer[key] = Number((low + fraction * (high - low)).toFixed(3));
+    if (brightness) {
+      Object.assign(layer, dspTrialTools.lanternBrightness(fraction));
+    } else if (layer) {
+      for (const [key, low, high, log] of gesture.fields) {
+        const value = log ? low * (high / low) ** fraction : low + fraction * (high - low);
+        layer[key] = Number(value.toFixed(4));
       }
-
+    } else if (global === 'drive') {
+      params.saturation = Math.round(fraction * 20) / 20;
+      setGlobal('saturation-slider', params.saturation);
+    } else if (global === 'reverb') {
+      params.reverb.mix = Math.round(fraction * 20) / 20;
+      setGlobal('reverb-mix', params.reverb.mix);
     } else {
-      currentParams.reverb.mix = Math.round(1 + fraction * 10) / 20;
-      currentParams.shimmer.wet = Math.round(fraction * 30) / 100;
-      for (const [id, value] of [['reverb-mix', currentParams.reverb.mix], ['shimmer-wet', currentParams.shimmer.wet]]) {
-        $(id).value = value;
-        $(id + '-val').textContent = value.toFixed(2);
-      }
+      params.reverb.mix = Math.round(1 + fraction * 10) / 20;
+      params.shimmer.wet = Math.round(fraction * 30) / 100;
+      setGlobal('reverb-mix', params.reverb.mix);
+      setGlobal('shimmer-wet', params.shimmer.wet);
     }
     markDirty();
   };
-  if (dspVariants.includes('gestures') && ['fm', 'granular'].includes(gesture.type)) {
+  const continuous = layer && (brightness || gesture.fields.every(([key]) =>
+    key === 'volume_db' || dspTrialTools?.canSlewGesture(layer, key)));
+  if (continuous && dspVariants.includes('gestures')) {
     slider.oninput = () => {
       displayValue();
       applyGesture();
@@ -4608,8 +4816,7 @@ function renderPresetGesture(params) {
   slider.onchange = () => {
     applyGesture();
     gestureInProgress = false;
-    const activeLayer = currentParams.layers[activeLayerIdx];
-    if (activeLayer?.name === gesture.layer) showLayerParams(activeLayer);
+    if (layer && currentParams.layers[activeLayerIdx] === layer) showLayerParams(layer);
   };
 }
 
@@ -4823,7 +5030,6 @@ function applyParamsToUI(p) {
   // Layers
   buildLayerTabs(p.layers);
   renderAutomationCard();
-  renderPresetGesture(p);
 }
 
 // ── Layer tabs ──────────────────────────────────────────────────────────────
@@ -5180,6 +5386,7 @@ function buildLayerTabs(layers) {
     });
   });
   showLayerParams(layers[activeLayerIdx]);
+  if (currentParams?.layers === layers) renderPresetGesture(currentParams);
 }
 
 function doAddLayer() {
@@ -6731,6 +6938,7 @@ function setToggle(id, state) {
   const el = $(id);
   el.classList.toggle('on', state);
   el.dataset.state = state ? '1' : '0';
+  if (el.hasAttribute('aria-pressed')) el.setAttribute('aria-pressed', String(Boolean(state)));
 }
 
 function initToggle(id, onChange) {
@@ -7089,6 +7297,13 @@ function drawOneRibbon(ctx, W, H, baseY, amp, color, bandIdx, numBands, speed, f
   ctx.restore();
 }
 
+const STUDIO_RIBBONS = {
+  fm: [[156, 133, 97], [220, 191, 148]],
+  subtractive: [[104, 144, 96], [184, 209, 157]],
+  granular: [[101, 151, 145], [151, 216, 199]],
+  wavetable: [[111, 143, 166], [177, 206, 232]],
+};
+
 function drawAurora() {
   if (!spectrumAnalyser) return;
   const canvas = $('aurora-canvas');
@@ -7119,10 +7334,11 @@ function drawAurora() {
   globalAmp = globalAmp / (bufLen * 255);
 
   // Draw global ribbon first (background, wide, dim)
-  drawOneRibbon(ctx, W, H, H * 0.5, globalAmp * 0.8, AURORA_GLOBAL_COLOR, 99, numLayers + 1, 0.2, 0.8);
+  drawOneRibbon(ctx, W, H, H * 0.5, globalAmp * 0.8, [58, 122, 114], 99, numLayers + 1, 0.2, 0.8);
 
   // Draw per-layer ribbons
   if (numLayers > 0) {
+    const palette = STUDIO_RIBBONS[$('play-panel').dataset.engine] || STUDIO_RIBBONS.granular;
     const spacing = 0.75 / (numLayers + 1);
     for (let idx = 0; idx < numLayers; idx++) {
       const layer = layers[idx];
@@ -7130,7 +7346,7 @@ function drawAurora() {
       const baseY = H * (0.12 + (idx + 1) * spacing);
       const speed = 0.35 + idx * 0.12;
       const freq = 1.2 + idx * 0.25;
-      drawOneRibbon(ctx, W, H, baseY, amp, layer.color, idx, numLayers, speed, freq);
+      drawOneRibbon(ctx, W, H, baseY, amp, palette[idx % palette.length], idx, numLayers, speed, freq);
     }
   }
 
@@ -8558,12 +8774,12 @@ async function doRender() {
 
 function openRenderInfo() {
   if (IS_LOCAL_WEB_INTERFACE) {
-    $('files-dropdown').classList.remove('open');
+    setHeaderPanel('files-dropdown', false);
     doRender();
     return;
   }
   if ($('first-guide').classList.contains('open')) closeFirstGuide(true);
-  $('files-dropdown').classList.remove('open');
+  setHeaderPanel('files-dropdown', false);
   $('render-info-overlay').classList.add('open');
 }
 
@@ -9655,7 +9871,7 @@ function openGalleryDetail(preset, card) {
 
 async function openGallery() {
   $('gallery-overlay').classList.add('open');
-  $('files-dropdown').classList.remove('open');
+  setHeaderPanel('files-dropdown', false);
   trackUsage('gallery_opened', { sort: gallerySort });
   
   // A Pages snapshot is available even when GitHub is down.
@@ -10044,13 +10260,6 @@ async function doDeletePreset() {}
 // ── Status ──────────────────────────────────────────────────────────────────
 function setStatus(msg) {
   $('status').textContent = msg;
-  // Mirror status in mobile bar (replaces preset name temporarily)
-  const mob = $('mobile-now-playing');
-  if (mob) {
-    const name = currentParams ? currentParams.name : '';
-    const isIdle = !msg || msg === 'READY' || msg === 'STOPPED' || msg === 'Stopped';
-    mob.textContent = isIdle ? name : (name ? `${name} — ${msg}` : msg);
-  }
 }
 
 function setLiveIndicator(on) {
@@ -10059,13 +10268,9 @@ function setLiveIndicator(on) {
 }
 
 function updateNowPlaying() {
-  const el = $('now-playing');
-  if (!el) return;
-  const name = currentParams ? currentParams.name : '';
-  el.textContent = name ? `▸ ${name}` : '';
-  // Mobile bar
-  const mob = $('mobile-now-playing');
-  if (mob) mob.textContent = name || '';
+  $('now-playing').textContent = _morphingActive()
+    ? currentJourney.name || 'Morphing Journey'
+    : currentParams?.name || 'Choose a preset';
 }
 
 // ── Theme toggle ────────────────────────────────────────────────────────────
@@ -10883,7 +11088,7 @@ async function applyCollectionJourney(tpl) {
     if (journey !== currentJourney || previousSteps !== journey.steps) return;
     trackFeatureUsed('morphing');
     stopAudio();
-    currentJourney = {steps, loop: tpl.loop};
+    currentJourney = {steps, loop: tpl.loop, name: tpl.name};
     _currentMorphingStep = -1;
     _autoCtx = null;
     renderJourneyCard();
@@ -10899,8 +11104,7 @@ async function openNightCrossing(event) {
   event.preventDefault();
   const template = MORPH_TEMPLATES.find(tpl => tpl.name === 'Night Crossing');
   if (!await applyCollectionJourney(template)) return;
-  document.querySelector('aside')?.classList.remove('sidebar-open');
-  $('sidebar-backdrop')?.classList.remove('open');
+  setPresetDrawer(false);
   const card = $('journey-card');
   card.classList.remove('collapsed');
   card.querySelector('h2').focus({preventScroll: true});
@@ -11142,9 +11346,9 @@ const FIRST_GUIDE_STEPS = [
   },
   {
     title: 'Keep your drone',
-    copy: 'Open Files to download the audio and its YAML preset, or Share it with the gallery. When you are ready for layers, synthesis, effects, tuning, automation and morphing, open Settings → Deep Dive guide.',
+    copy: 'Use Presets to download the YAML or share it with the gallery. Use Export Audio for the sound file. Find the Deep Dive guides under Settings → Help.',
     selectors: ['#btn-share', '#btn-export'],
-    enter: () => $('files-dropdown')?.classList.add('open'),
+    enter: openPresetActions,
     action: '#btn-share, #btn-export',
     actionRequired: false,
     completeGuideOnAction: true
@@ -11318,7 +11522,7 @@ const DEEP_DIVE_AUTOMATION_JOURNEYS_STEPS = [
     title: 'Preview, stream or render',
     copy: 'With at least two configured steps, the top Play control streams the Journey and Render creates the complete composition. Loop and Ping-pong keep moving between presets; Once makes a fixed arc.',
     selectors: ['#btn-preview', '#btn-files'],
-    enter: () => $('files-dropdown')?.classList.add('open')
+    enter: () => setHeaderPanel('files-dropdown', true)
   }
 ];
 
@@ -11481,10 +11685,8 @@ function renderDeepDiveChapterMenu(chapters) {
 
 function renderFirstGuideStep() {
   const step = activeGuideSteps[firstGuideIndex];
-  if (step.sidebar && innerWidth <= 760) document.querySelector('aside')?.classList.add('sidebar-open');
-  else if (innerWidth <= 760) document.querySelector('aside')?.classList.remove('sidebar-open');
-  $('sidebar-backdrop')?.classList.remove('open');
-  if (firstGuideIndex !== activeGuideSteps.length - 1) $('files-dropdown')?.classList.remove('open');
+  closeHeaderPanels();
+  if (step.sidebar) setPresetDrawer(true, false);
   step.enter?.();
 
   $('first-guide-kicker').textContent = `${activeGuideName} · ${firstGuideIndex + 1} of ${activeGuideSteps.length}`;
@@ -11533,8 +11735,7 @@ function closeFirstGuide(alwaysComplete = false) {
   $('first-guide').classList.remove('open', 'no-target');
   $('first-guide-focus').style.display = 'none';
   $('first-guide-chapters').replaceChildren();
-  $('files-dropdown')?.classList.remove('open');
-  document.querySelector('aside')?.classList.remove('sidebar-open');
+  closeHeaderPanels();
   firstGuideActionCleanup?.();
   firstGuideActionCleanup = null;
   firstGuideResizeObserver?.disconnect();
@@ -11555,7 +11756,7 @@ function openGuide(steps, name, isFirst = false, chapter = isFirst ? 'core' : 'o
   const wasOpen = $('first-guide').classList.contains('open');
   if (!wasOpen) guidePreviouslyFocused = document.activeElement;
   $('docs-overlay')?.classList.remove('open');
-  $('settings-dropdown')?.classList.remove('open');
+  setHeaderPanel('settings-dropdown', false);
   activeGuideSteps = steps;
   activeGuideName = name;
   activeGuideIsFirst = isFirst;
@@ -11628,7 +11829,95 @@ function initFirstGuide() {
   });
 
   const isSharedLink = window.location.hash.includes('shared=');
-  if (!firstGuideWasCompleted() && !isSharedLink) setTimeout(openFirstGuide, 700);
+  if (!firstGuideWasCompleted() && !isSharedLink && !openTidalGlass) setTimeout(openFirstGuide, 700);
+}
+
+const mobilePresetMenu = matchMedia('(max-width: 768px)');
+const HEADER_DROPDOWNS = ['preset-dropdown', 'files-dropdown', 'settings-dropdown'];
+
+function setHeaderPanel(id, open) {
+  $(id).classList.toggle('open', open);
+  document.querySelector(`header button[aria-controls="${id}"]`)?.setAttribute('aria-expanded', String(open));
+}
+
+function setPresetDrawer(open, withBackdrop = open) {
+  const visible = mobilePresetMenu.matches && open;
+  $('preset-sidebar').classList.toggle('sidebar-open', visible);
+  $('sidebar-backdrop').classList.toggle('open', visible && withBackdrop);
+  if (mobilePresetMenu.matches) $('btn-hamburger').setAttribute('aria-expanded', String(visible));
+}
+
+function closeHeaderPanels(except) {
+  for (const id of HEADER_DROPDOWNS) if (id !== except) setHeaderPanel(id, false);
+  if (except !== 'preset-sidebar') setPresetDrawer(false);
+}
+
+function openPresetActions() {
+  if (mobilePresetMenu.matches) {
+    setPresetDrawer(true, false);
+    $('mobile-preset-actions').open = true;
+  } else {
+    setHeaderPanel('preset-dropdown', true);
+  }
+}
+
+function initHeaderMenus() {
+  const presetButton = $('btn-hamburger');
+  const mobileActions = $('mobile-preset-actions');
+
+  function placePresetActions() {
+    closeHeaderPanels();
+    const mobile = mobilePresetMenu.matches;
+    presetButton.setAttribute('aria-controls', mobile ? 'preset-sidebar' : 'preset-dropdown');
+    presetButton.setAttribute('aria-expanded', 'false');
+    mobileActions.hidden = !mobile;
+    $(mobile ? 'mobile-preset-actions' : 'preset-dropdown').append($('preset-actions'));
+  }
+
+  placePresetActions();
+  mobilePresetMenu.addEventListener('change', placePresetActions);
+  for (const id of ['btn-hamburger', 'btn-files', 'btn-settings']) {
+    $(id).addEventListener('click', event => {
+      const button = event.currentTarget;
+      const panel = button.getAttribute('aria-controls');
+      const open = button.getAttribute('aria-expanded') !== 'true';
+      closeHeaderPanels(panel);
+      if (panel === 'preset-sidebar') setPresetDrawer(open);
+      else setHeaderPanel(panel, open);
+    });
+  }
+
+  $('btn-browse-presets').addEventListener('click', () => {
+    setHeaderPanel('preset-dropdown', false);
+    $('preset-list').focus({preventScroll:true});
+    $('preset-list').scrollIntoView({block:'nearest'});
+  });
+  $('preset-actions').addEventListener('click', event => {
+    if (event.target.closest('button')) closeHeaderPanels();
+  });
+  $('sidebar-backdrop').addEventListener('click', () => {
+    setPresetDrawer(false);
+    presetButton.focus();
+  });
+  $('preset-list').addEventListener('click', event => {
+    if ($('preset-sidebar').classList.contains('sidebar-open') && event.target.closest('.preset-item')) {
+      setPresetDrawer(false);
+      $('btn-preview').focus({preventScroll:true});
+    }
+  });
+
+  document.addEventListener('click', event => {
+    for (const id of HEADER_DROPDOWNS) {
+      if (!$(id).parentElement.contains(event.target)) setHeaderPanel(id, false);
+    }
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented || $('first-guide').classList.contains('open')) return;
+    const active = document.querySelector('header .top-menu-button[aria-expanded="true"]');
+    if (!active) return;
+    closeHeaderPanels();
+    active.focus();
+  });
 }
 
 function init() {
@@ -11662,6 +11951,24 @@ function init() {
   // Transport buttons
   $('btn-preview').addEventListener('click', doPreview);
   $('btn-stop').addEventListener('click', stopAudioAndMaybeSupport);
+  $('btn-header-play').addEventListener('click', () => {
+    closeHeaderPanels();
+    doPreview();
+  });
+  $('btn-header-stop').addEventListener('click', () => {
+    closeHeaderPanels();
+    stopAudioAndMaybeSupport();
+  });
+  $('btn-edit-preset').addEventListener('click', () => {
+    const layers = $('layers-card');
+    layers.classList.remove('collapsed');
+    layers.querySelector('h2').focus({preventScroll:true});
+    layers.scrollIntoView({block:'start'});
+  });
+  const playPanel = $('play-panel');
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--play-panel-height', playPanel.offsetHeight + 'px');
+  }).observe(playPanel);
   $('seed-value').addEventListener('change', changePlaybackSeed);
 
 
@@ -11675,19 +11982,9 @@ function init() {
   $('btn-theme-toggle').addEventListener('click', toggleTheme);
   $('btn-theme-header').addEventListener('click', toggleTheme);
 
-  // Settings dropdown
-  const settingsBtn = $('btn-settings');
-  const settingsDropdown = $('settings-dropdown');
-  settingsBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    settingsDropdown.classList.toggle('open');
-    $('files-dropdown').classList.remove('open');
-  });
-  document.addEventListener('click', (e) => {
-    if (!$('settings-menu').contains(e.target)) settingsDropdown.classList.remove('open');
-  });
+  initHeaderMenus();
   $('btn-docs-settings').addEventListener('click', () => {
-    settingsDropdown.classList.remove('open');
+    setHeaderPanel('settings-dropdown', false);
     $('docs-overlay').classList.add('open');
   });
   initFirstGuide();
@@ -11738,7 +12035,7 @@ function init() {
   $('btn-share').addEventListener('click', doSharePreset);
   $('btn-gallery').addEventListener('click', openGallery);
   $('btn-restore').addEventListener('click', doRestore);
-  $('btn-import-file').addEventListener('click', () => { $('files-dropdown').classList.remove('open'); doImportPresetFile(); });
+  $('btn-import-file').addEventListener('click', doImportPresetFile);
   $('import-preset-input').addEventListener('change', handleImportPresetFile);
 
   // Gallery modal
@@ -11918,25 +12215,6 @@ function init() {
   // Keyboard shortcuts
   initKeyboardShortcuts();
 
-  // ── Files Dropdown ──────────────────────────────────────────────────────────
-  const filesBtn = $('btn-files');
-  const filesDropdown = $('files-dropdown');
-  filesBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    filesDropdown.classList.toggle('open');
-    $('settings-dropdown').classList.remove('open');
-  });
-  document.addEventListener('click', () => { filesDropdown.classList.remove('open'); });
-  filesDropdown.addEventListener('click', (e) => {
-    // keep open when interacting with inputs/selects/toggles inside
-    if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT' && !e.target.classList.contains('toggle')) {
-      // only close on preset action items
-      if (e.target.classList.contains('file-menu-item') || e.target.id === 'btn-render-files') {
-        filesDropdown.classList.remove('open');
-      }
-    }
-    e.stopPropagation();
-  });
   $('btn-render-files').addEventListener('click', openRenderInfo);
   $('render-info-close').addEventListener('click', () => $('render-info-overlay').classList.remove('open'));
   $('render-info-overlay').addEventListener('click', event => {
@@ -11971,16 +12249,6 @@ function init() {
     });
   });
 
-  // ── Hamburger / Responsive Sidebar ──────────────────────────────────────────
-  const hamburgerBtn = $('btn-hamburger');
-  const sidebar = document.querySelector('aside');
-  const backdrop = $('sidebar-backdrop');
-  function closeSidebar() { sidebar.classList.remove('sidebar-open'); backdrop.classList.remove('open'); }
-  hamburgerBtn.addEventListener('click', () => {
-    sidebar.classList.toggle('sidebar-open');
-    backdrop.classList.toggle('open');
-  });
-  backdrop.addEventListener('click', closeSidebar);
 
 }
 
@@ -12065,6 +12333,8 @@ function _updateJourneyBadge() {
   const dur = $('journey-total-dur');
   if (dur) dur.textContent = totalS > 0 ? ('Total: ' + _journeyFmtDuration(totalS)) : '—';
   _syncDurationField();
+  updateNowPlaying();
+  if (currentParams) renderPresetGesture(currentParams);
 }
 
 function renderJourneyCard() {

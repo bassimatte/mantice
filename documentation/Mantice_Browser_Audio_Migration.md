@@ -805,3 +805,9 @@ Plan to promote the combined dev DSP profile and the corrected Harmonic Lantern 
 The production-shaped build passed 13 DSP checks, nine Python checks, and Chromium tests for combined preset playback, live edits, both Journey render modes, standard WAV, saved presets, and shared links. Normal static playback and export sent no Railway requests. The release preserves the existing production Pages workflow, share origin, and main catalog. Next, push main and verify the deployed profile.
 
 GitHub Pages deployed 0812615 successfully. Chromium confirmed the combined profile on the public site, played the four verification presets, and rendered both combined and stock Journey WAVs. The comparison page uses a production-appropriate label for its link back to Mantice.
+
+### Release the approved studio UI to main
+
+Plan to promote the approved dev layout, engine-aware signature controls, Essentials and Morphing sidebar, icon menus, and pinned header Play and Stop controls. Carry over the stylesheet into the production Pages artifact while preserving the existing production workflow and sharing configuration. Verify the production-shaped build and the published site.
+
+The production-shaped build passed Chromium checks for the sticky transport, icon tooltips, preset import and download, 48 kHz WAV export, the Sidebar's Essentials and Morphing categories, edited presets, and shared links. Both header suites passed at 1280, 390, and 320 px. Night Crossing exported its complete 81 seconds with signal through both crossfades. The production Pages artifact retains the main catalog, combined DSP profile, and existing share origin. Next, push main and verify the live Pages controls.

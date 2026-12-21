@@ -87,7 +87,7 @@ def build(out: Path, share_origin: str, branch: str) -> None:
         copy_file(path, out / path.relative_to(ROOT / "docs"))
     modules = ROOT / "engine/static/browser-audio"
     for path in modules.iterdir():
-        if path.suffix in {".mjs", ".html"}:
+        if path.suffix in {".mjs", ".html", ".css"}:
             copy_file(path, out / "browser-audio" / path.name)
     index = (ROOT / "engine/static/index.html").read_text(encoding="utf-8")
     config = json.dumps({"shareOrigin": share_origin, "sharedBranch": branch})
