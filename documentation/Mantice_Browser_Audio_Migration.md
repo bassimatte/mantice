@@ -847,3 +847,9 @@ Dev now lists the four presets as direct children of Essentials and makes Night 
 Plan to give Presets, Export Audio, and Settings distinct purposes. Presets will own the library and preset file actions. Export Audio will keep its existing render workflow and settings. Settings will group appearance and Help. Keep visible labels on mobile, reuse the existing controls and guided-tour targets, and verify both navigation and real downloads before pushing dev. Leave main untouched.
 
 Presets now holds Browse, Gallery, Import preset, Download preset, Share preset and Restore defaults. Export Audio holds duration, format, quality and loudness. Settings groups Appearance and Help. On mobile, Presets opens the existing drawer, with the same actions under Preset actions. Chromium passed the menu and keyboard checks at 1280, 390 and 320 px, including YAML download and re-import and a 48 kHz WAV through the audio menu. The Play and static Pages regressions also passed. Push to dev and verify the hosted menus and unchanged main ref.
+
+### Icon-only dev header controls
+
+Plan to replace the persistent header text with Presets, Export Audio and Settings icons. Keep the existing menu grouping and accessible button names. Reveal text on desktop hover and keyboard focus, and verify that tapping on mobile opens a panel with visible labels. Leave main untouched.
+
+Added matching line icons and hover and keyboard-focus labels for the three top-right controls. Accessible names and 44 px mobile targets remain in place, and the opened menus display their titles. Chromium checked all three hover labels, keyboard focus, touch navigation down to 320 px, and the existing preset and audio workflows. Next, push and verify the hosted dev version and the unchanged main ref.

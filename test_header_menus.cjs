@@ -26,6 +26,23 @@ const root = new URL(process.env.MANTICE_PAGES_TEST_URL || "http://127.0.0.1:891
         const rect = await button.boundingBox();
         assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= width + 1, JSON.stringify(rect));
       }
+      for (const [button, label] of [[presets,"Presets"], [exportAudio,"Export Audio"], [settings,"Settings"]]) {
+        assert.equal(await button.textContent().then(text => text.trim()), "");
+        assert.equal(await button.locator(".top-menu-icon[aria-hidden=true]").count(), 1);
+        if (!mobile) {
+          await button.hover();
+          assert.deepEqual(await button.evaluate(el => {
+            const tooltip = getComputedStyle(el, "::after");
+            return [tooltip.visibility, JSON.parse(tooltip.content)];
+          }), ["visible", label]);
+        }
+      }
+      if (!mobile) {
+        await page.mouse.move(0, 0);
+        await page.keyboard.press("Tab");
+        await presets.focus();
+        assert.equal(await presets.evaluate(el => getComputedStyle(el, "::after").visibility), "visible");
+      }
       const brand = await header.locator("h1").boundingBox();
       const presetBounds = await presets.boundingBox();
       assert.ok(brand.x + brand.width < presetBounds.x, "Preset controls must fit beside the Mantice title");

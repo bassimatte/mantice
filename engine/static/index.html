@@ -317,17 +317,92 @@ header h1 {
   position: relative;
 }
 .top-menu-button {
-  min-height: 32px;
-  padding: 0 9px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  font: 600 12px/1 system-ui, sans-serif;
-  white-space: nowrap;
   cursor: pointer;
 }
 .top-menu-button:hover, .top-menu-button[aria-expanded="true"] { border-color: var(--accent); }
 .top-menu-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.top-menu-button::after {
+  content: attr(aria-label);
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 2100;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface2);
+  color: var(--text);
+  font: 600 12px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+  visibility: hidden;
+  pointer-events: none;
+}
+.top-menu-button:focus-visible:not([aria-expanded="true"])::after { visibility: visible; }
+@media (hover: hover) {
+  .top-menu-button:hover:not([aria-expanded="true"])::after { visibility: visible; }
+}
+
+.top-menu-icon { position: relative; width: 18px; height: 18px; }
+.top-menu-icon::before, .top-menu-icon::after { position: absolute; content: ''; }
+.top-menu-icon--presets::before {
+  inset: 3px 2px 3px 4px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  box-shadow: -2px -2px 0 -0.5px currentColor;
+}
+.top-menu-icon--presets::after {
+  top: 8px;
+  left: 7px;
+  width: 5px;
+  height: 1.5px;
+  background: currentColor;
+}
+.top-menu-icon--export {
+  background: linear-gradient(currentColor, currentColor) center bottom 1px / 14px 1.5px no-repeat;
+}
+.top-menu-icon--export::before {
+  top: 2px;
+  left: 8px;
+  width: 2px;
+  height: 9px;
+  background: currentColor;
+}
+.top-menu-icon--export::after {
+  top: 5px;
+  left: 5px;
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.top-menu-icon--settings::before {
+  top: 4px;
+  left: 2px;
+  width: 14px;
+  height: 1.5px;
+  background: currentColor;
+  box-shadow: 0 4.5px currentColor, 0 9px currentColor;
+}
+.top-menu-icon--settings::after {
+  top: 2.5px;
+  left: 5px;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 4px 4.5px currentColor, -1px 9px currentColor;
+}
 .settings-dropdown {
   display: none;
   position: absolute;
@@ -972,7 +1047,7 @@ main {
   #preset-gesture-slider { margin: 0; }
   main [id].card-collapsible { scroll-margin-top: calc(52px + var(--play-panel-height, 140px)); }
   .zoom-btn { display: none; }
-  .top-menu-button { min-height: 44px; padding: 0 8px; font-size: 11px; }
+  .top-menu-button { width: 44px; height: 44px; }
   .header-brand { min-width: 0; gap: 4px; }
   .header-brand .dirty-badge {
     flex: none;
@@ -997,7 +1072,6 @@ main {
   @media (max-width: 360px) {
     header { gap: 4px; padding-inline: 6px; }
     .header-brand h1 { font-size: 11px; letter-spacing: 0.06em; }
-    .top-menu-button { padding-inline: 6px; }
   }
   #preset-actions .file-menu-item { min-height: 44px; }
 
@@ -2173,8 +2247,11 @@ const openTidalGlass = new URLSearchParams(location.search).get('view') === 'tid
     <span class="dirty-badge" id="dirty-indicator" title="Preset modified" style="display:none">MODIFIED</span>
   </div>
   <div class="files-menu-wrapper" id="presets-menu-wrapper">
-    <button class="top-menu-button" id="btn-hamburger" type="button" aria-controls="preset-dropdown" aria-expanded="false">Presets</button>
+    <button class="top-menu-button" id="btn-hamburger" type="button" aria-label="Presets" aria-controls="preset-dropdown" aria-expanded="false">
+      <span class="top-menu-icon top-menu-icon--presets" aria-hidden="true"></span>
+    </button>
     <div class="files-dropdown" id="preset-dropdown" aria-label="Preset actions">
+      <div class="dropdown-section-label">Presets</div>
       <button class="file-menu-item" id="btn-browse-presets" type="button">Browse presets</button>
       <div id="preset-actions">
         <button class="file-menu-item" id="btn-gallery" type="button">Gallery</button>
@@ -2187,7 +2264,9 @@ const openTidalGlass = new URLSearchParams(location.search).get('view') === 'tid
     </div>
   </div>
   <div class="files-menu-wrapper" id="files-menu-wrapper">
-    <button class="top-menu-button" id="btn-files" type="button" aria-controls="files-dropdown" aria-expanded="false">Export Audio</button>
+    <button class="top-menu-button" id="btn-files" type="button" aria-label="Export Audio" aria-controls="files-dropdown" aria-expanded="false">
+      <span class="top-menu-icon top-menu-icon--export" aria-hidden="true"></span>
+    </button>
     <div class="files-dropdown" id="files-dropdown" aria-label="Export audio">
       <div class="dropdown-section-label">Export Audio</div>
       <div class="settings-row">
@@ -2220,8 +2299,11 @@ const openTidalGlass = new URLSearchParams(location.search).get('view') === 'tid
     </div>
   </div>
   <div class="settings-menu" id="settings-menu">
-    <button class="top-menu-button" id="btn-settings" type="button" aria-controls="settings-dropdown" aria-expanded="false">Settings</button>
+    <button class="top-menu-button" id="btn-settings" type="button" aria-label="Settings" aria-controls="settings-dropdown" aria-expanded="false">
+      <span class="top-menu-icon top-menu-icon--settings" aria-hidden="true"></span>
+    </button>
     <div class="settings-dropdown" id="settings-dropdown" aria-label="Settings">
+      <div class="dropdown-section-label">Settings</div>
       <div class="dropdown-section-label">Appearance</div>
       <div class="settings-row">
         <span class="settings-label">Zoom</span>
@@ -2941,7 +3023,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
   </div>
 </div>
 
-<aside id="preset-sidebar">
+<aside id="preset-sidebar" aria-label="Presets">
   <details id="mobile-preset-actions" hidden>
     <summary>Preset actions</summary>
   </details>
