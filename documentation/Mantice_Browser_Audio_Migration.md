@@ -827,3 +827,11 @@ The dev panel keeps the preset name, live controls, monitoring level, signature 
 Plan to add an opt-in dev preview that opens Tidal Glass directly. Restyle the existing playback controls, Motion slider and live visualizer with a charcoal surface, warm title typography and a restrained sea-glass accent. Keep the existing editor and standard app route available. Verify the look and playback on narrow viewports before pushing dev.
 
 The opt-in `?view=tidal-glass` screen opens the preset without autoplay and uses the existing transport, Motion gesture, Layers editor, and the audio-reactive visualizer. Chromium verified all controls and the return to ordinary Mantice at 320, 390, and 1280 px. Reviewed the playing screen at 390 px and removed duplicate slider markers from the preview. Next, push dev and verify the hosted URL and the unchanged main ref.
+
+### Apply the Tidal Glass visual direction on dev
+
+Plan to make the approved visual styling the normal dev layout, with coherent dark and light palettes across the Play area and editor. Keep Drone Studies' authored controls and choose controls for other presets from editable, audible layers and effects. Verify the default dev route, all four engine types, automation-aware selection, and the previous Tidal Glass link. Leave main untouched.
+
+Made the studio palette and Play styling the dev default and retained the previous Tidal Glass URL as a preset shortcut. Authored Drone Studies gestures remain in place. Other presets get a control based on their audible layers, synthesis settings and automation, with Space, Layer level and Drive available as fallbacks. Journeys retain the transport. Next, exercise the default layout, both themes, the factory catalog and several real audio edits.
+
+Chromium found a signature control for every one of the 74 factory presets and verified automation-aware selection. Playback and edits passed with granular Motion, FM depth, wavetable Scan speed, and subtractive Cutoff, along with authored gesture undo and fixed-seed exports. Desktop and both narrow mobile layouts passed, the old Tidal Glass link still opens the preset, and both theme palettes loaded. Night Crossing exported its complete 81 seconds in the static build. Next, push dev and verify the hosted studio and the unchanged main ref.

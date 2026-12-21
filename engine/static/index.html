@@ -2112,15 +2112,9 @@ button:disabled {
   padding:2px 6px; font-size:10px; border-radius:3px; flex:1;
 }
 </style>
+<link rel="stylesheet" href="./browser-audio/studio.css">
 <script>
-const tidalGlassPreview = new URLSearchParams(location.search).get('view') === 'tidal-glass';
-if (tidalGlassPreview) {
-  document.documentElement.classList.add('tidal-glass-preview');
-  const styles = document.createElement('link');
-  styles.rel = 'stylesheet';
-  styles.href = './browser-audio/tidal-glass-preview.css';
-  document.head.append(styles);
-}
+const openTidalGlass = new URLSearchParams(location.search).get('view') === 'tidal-glass';
 </script>
 </head>
 <body>
@@ -3042,7 +3036,6 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
       <canvas id="aurora-canvas" aria-label="Live audio visualization"></canvas>
       <canvas id="spectrum-canvas"></canvas>
     </div>
-    <a id="tidal-preview-exit" href="./" hidden>Back to Mantice</a>
   </div>
 
   <!-- Layer Parameters -->
@@ -4313,7 +4306,7 @@ async function loadPresetList() {
 
   // Load default preset on first load
   if (allPresets.length && !currentParams) {
-    const featuredPreset = tidalGlassPreview && allPresets.find(p => isCollectionPreset(p.path, 'Tidal Glass'));
+    const featuredPreset = openTidalGlass && allPresets.find(p => isCollectionPreset(p.path, 'Tidal Glass'));
     const defaultPreset = featuredPreset || allPresets.find(p => p.name === 'Magnetic Tape') || allPresets[0];
     loadPreset(
       defaultPreset.path,
@@ -4530,60 +4523,123 @@ function isCollectionPreset(path, name) {
   return path === file || path?.endsWith('/' + file);
 }
 
-function renderPresetGesture(params) {
-  const gesture = Object.entries(FACTORY_PRESET_GESTURES)
-    .find(([name]) => isCollectionPreset(currentPresetPath, name))?.[1];
-  const layer = gesture?.layer && params.layers.find(l => l.name === gesture.layer && l.type === gesture.type);
-  const card = $('preset-gesture');
-  card.hidden = _morphingActive() || !gesture || (Boolean(gesture.layer) && !layer) || (gesture.brightness && !dspTrialTools);
-  const slider = $('preset-gesture-slider');
-  slider.onchange = null;
-  if (card.hidden) return;
+function signatureFieldIsEditable(layer, field) {
+  const automated = field === 'position' ? 'granular_position' : field;
+  return Number.isFinite(layer[field]) && !layer.automation?.[automated]?.enabled;
+}
 
-  if (gesture.brightness) {
+function signatureForPreset(params) {
+  const authored = Object.entries(FACTORY_PRESET_GESTURES)
+    .find(([name]) => isCollectionPreset(currentPresetPath, name))?.[1];
+  if (authored?.layer) {
+    const layer = params.layers.find(l => l.name === authored.layer && l.type === authored.type && !l.muted);
+    const keys = authored.brightness ? ['fm_index', 'volume_db'] : authored.fields.map(([key]) => key);
+    if (layer && keys.every(key => signatureFieldIsEditable(layer, key))) return {...authored, layer, curated:true};
+  } else if (authored && params.reverb?.enabled && !params.automation?.reverb_mix?.enabled &&
+      !params.automation?.shimmer_wet?.enabled) {
+    return authored;
+  }
+
+  const level = layer => (layer.amp_max ?? 0.05) * 10 ** ((layer.volume_db ?? 0) / 20);
+  const layers = params.layers.filter(layer => !layer.muted).sort((a, b) => level(b) - level(a));
+  for (const layer of layers) {
+    const choices = {
+      granular: [['Motion', 'Spread the grains across more of the sample.', 'scatter', 0, 1]],
+      wavetable: layer.wavetable_scan_rate > 0
+        ? [['Scan speed', 'Change how fast the sound moves through the wavetable.', 'wavetable_scan_rate', 0, 0.3]]
+        : [['Wave position', 'Move between shapes in the wavetable.', 'wavetable_position', 0, 1]],
+      subtractive: [['Cutoff', 'Sweep the layer’s filter.', 'filter_cutoff', 40, 8000, true],
+        ['Detune', 'Move the oscillators farther apart in pitch.', 'detune_cents', 0, 30]],
+      fm: [['FM depth', 'Shape the amount of modulation in this layer.', 'fm_index', 0, 3.2]],
+    }[layer.type] || [];
+    const choice = choices.find(([, , key]) => signatureFieldIsEditable(layer, key) &&
+      (key !== 'filter_cutoff' || ['lp', 'hp', 'bp'].includes(layer.filter_type)));
+    if (choice) {
+      const [label, hint, key, low, ceiling, log] = choice;
+      const high = Math.max(ceiling, layer[key]);
+      return {label, hint, layer, fields:[[key, low, high, log]]};
+    }
+  }
+  if (layers.length && params.reverb?.enabled && !params.automation?.reverb_mix?.enabled) {
+    return {label:'Space', hint:'Blend in more of the preset’s reverb.', global:'reverb', fields:[['mix', 0, 1]]};
+  }
+  const layer = layers.find(layer => signatureFieldIsEditable(layer, 'volume_db'));
+  if (layer) return {label:'Layer level', hint:'Adjust this layer’s level in the mix.', layer, fields:[['volume_db', -60, 6]]};
+  if (layers.length && !params.automation?.saturation?.enabled) {
+    return {label:'Drive', hint:'Add harmonics with the master drive.', global:'drive', fields:[['saturation', 0, 1]]};
+  }
+  return null;
+}
+
+function renderPresetGesture(params) {
+  const gesture = params && !_morphingActive() ? signatureForPreset(params) : null;
+  const card = $('preset-gesture');
+  const panel = $('play-panel');
+  if (gesture?.layer?.type) panel.dataset.engine = gesture.layer.type;
+  else delete panel.dataset.engine;
+  card.hidden = !gesture || (gesture.brightness && !dspTrialTools);
+  const slider = $('preset-gesture-slider');
+  slider.onchange = slider.oninput = null;
+  if (card.hidden) return;
+  const {layer, global, brightness} = gesture;
+  const target = layer ?? (global === 'reverb' ? params.reverb : global === 'drive' ? params : params.shimmer);
+  if (brightness) {
     slider.value = Math.round(100 * dspTrialTools.lanternBrightnessPosition(layer.fm_index));
   } else {
-    const [field, min, max] = layer ? gesture.fields[0] : ['wet', 0, 0.3];
-    slider.value = Math.round(100 * ((layer || params.shimmer)[field] - min) / (max - min));
+    const [field, min, max, log] = gesture.fields?.[0] ?? ['wet', 0, 0.30];
+    const value = target[field];
+    const fraction = log ? Math.log(Math.max(min, value) / min) / Math.log(max / min) : (value - min) / (max - min);
+    slider.value = Math.round(100 * fraction);
   }
   $('preset-gesture-label').textContent = gesture.label;
-  $('preset-gesture-hint').textContent = gesture.hint;
+  $('preset-gesture-hint').textContent = layer && !gesture.curated
+    ? layer.name + ' · ' + gesture.hint : gesture.hint;
+
   const displayValue = () => {
     const percent = slider.value + '%';
     $('preset-gesture-value').textContent = percent;
-    if (tidalGlassPreview) slider.style.setProperty('--gesture-level', percent);
+    slider.style.setProperty('--gesture-level', percent);
   };
   slider.oninput = displayValue;
   displayValue();
 
   let gestureInProgress = false;
+  const setGlobal = (id, value) => {
+    $(id).value = value;
+    $(id.replace(/-slider$/, '') + '-val').textContent = value.toFixed(2);
+  };
   const applyGesture = () => {
-    const activeLayer = gesture.layer && currentParams.layers.find(l => l.name === gesture.layer && l.type === gesture.type);
-    if (gesture.layer && !activeLayer) {
+    if (params !== currentParams || (layer && !currentParams.layers.includes(layer))) {
       renderPresetGesture(currentParams);
       return;
     }
     if (!gestureInProgress) pushUndo();
     gestureInProgress = true;
     const fraction = Number(slider.value) / 100;
-    if (gesture.brightness) {
-      Object.assign(activeLayer, dspTrialTools.lanternBrightness(fraction));
-    } else if (activeLayer) {
-      for (const [key, low, high] of gesture.fields) {
-        activeLayer[key] = Number((low + fraction * (high - low)).toFixed(3));
+    if (brightness) {
+      Object.assign(layer, dspTrialTools.lanternBrightness(fraction));
+    } else if (layer) {
+      for (const [key, low, high, log] of gesture.fields) {
+        const value = log ? low * (high / low) ** fraction : low + fraction * (high - low);
+        layer[key] = Number(value.toFixed(4));
       }
-
+    } else if (global === 'drive') {
+      params.saturation = Math.round(fraction * 20) / 20;
+      setGlobal('saturation-slider', params.saturation);
+    } else if (global === 'reverb') {
+      params.reverb.mix = Math.round(fraction * 20) / 20;
+      setGlobal('reverb-mix', params.reverb.mix);
     } else {
-      currentParams.reverb.mix = Math.round(1 + fraction * 10) / 20;
-      currentParams.shimmer.wet = Math.round(fraction * 30) / 100;
-      for (const [id, value] of [['reverb-mix', currentParams.reverb.mix], ['shimmer-wet', currentParams.shimmer.wet]]) {
-        $(id).value = value;
-        $(id + '-val').textContent = value.toFixed(2);
-      }
+      params.reverb.mix = Math.round(1 + fraction * 10) / 20;
+      params.shimmer.wet = Math.round(fraction * 30) / 100;
+      setGlobal('reverb-mix', params.reverb.mix);
+      setGlobal('shimmer-wet', params.shimmer.wet);
     }
     markDirty();
   };
-  if (dspVariants.includes('gestures') && ['fm', 'granular'].includes(gesture.type)) {
+  const continuous = layer && (brightness || gesture.fields.every(([key]) =>
+    key === 'volume_db' || dspTrialTools?.canSlewGesture(layer, key)));
+  if (continuous && dspVariants.includes('gestures')) {
     slider.oninput = () => {
       displayValue();
       applyGesture();
@@ -4593,8 +4649,7 @@ function renderPresetGesture(params) {
   slider.onchange = () => {
     applyGesture();
     gestureInProgress = false;
-    const activeLayer = currentParams.layers[activeLayerIdx];
-    if (activeLayer?.name === gesture.layer) showLayerParams(activeLayer);
+    if (layer && currentParams.layers[activeLayerIdx] === layer) showLayerParams(layer);
   };
 }
 
@@ -4808,7 +4863,6 @@ function applyParamsToUI(p) {
   // Layers
   buildLayerTabs(p.layers);
   renderAutomationCard();
-  renderPresetGesture(p);
 }
 
 // ── Layer tabs ──────────────────────────────────────────────────────────────
@@ -5165,6 +5219,7 @@ function buildLayerTabs(layers) {
     });
   });
   showLayerParams(layers[activeLayerIdx]);
+  if (currentParams?.layers === layers) renderPresetGesture(currentParams);
 }
 
 function doAddLayer() {
@@ -7074,6 +7129,13 @@ function drawOneRibbon(ctx, W, H, baseY, amp, color, bandIdx, numBands, speed, f
   ctx.restore();
 }
 
+const STUDIO_RIBBONS = {
+  fm: [[156, 133, 97], [220, 191, 148]],
+  subtractive: [[104, 144, 96], [184, 209, 157]],
+  granular: [[101, 151, 145], [151, 216, 199]],
+  wavetable: [[111, 143, 166], [177, 206, 232]],
+};
+
 function drawAurora() {
   if (!spectrumAnalyser) return;
   const canvas = $('aurora-canvas');
@@ -7104,10 +7166,11 @@ function drawAurora() {
   globalAmp = globalAmp / (bufLen * 255);
 
   // Draw global ribbon first (background, wide, dim)
-  drawOneRibbon(ctx, W, H, H * 0.5, globalAmp * 0.8, tidalGlassPreview ? [58, 122, 114] : AURORA_GLOBAL_COLOR, 99, numLayers + 1, 0.2, 0.8);
+  drawOneRibbon(ctx, W, H, H * 0.5, globalAmp * 0.8, [58, 122, 114], 99, numLayers + 1, 0.2, 0.8);
 
   // Draw per-layer ribbons
   if (numLayers > 0) {
+    const palette = STUDIO_RIBBONS[$('play-panel').dataset.engine] || STUDIO_RIBBONS.granular;
     const spacing = 0.75 / (numLayers + 1);
     for (let idx = 0; idx < numLayers; idx++) {
       const layer = layers[idx];
@@ -7115,7 +7178,7 @@ function drawAurora() {
       const baseY = H * (0.12 + (idx + 1) * spacing);
       const speed = 0.35 + idx * 0.12;
       const freq = 1.2 + idx * 0.25;
-      drawOneRibbon(ctx, W, H, baseY, amp, tidalGlassPreview ? (idx === 0 ? [101, 151, 145] : [151, 216, 199]) : layer.color, idx, numLayers, speed, freq);
+      drawOneRibbon(ctx, W, H, baseY, amp, palette[idx % palette.length], idx, numLayers, speed, freq);
     }
   }
 
@@ -11602,12 +11665,11 @@ function initFirstGuide() {
   });
 
   const isSharedLink = window.location.hash.includes('shared=');
-  if (!firstGuideWasCompleted() && !isSharedLink && !tidalGlassPreview) setTimeout(openFirstGuide, 700);
+  if (!firstGuideWasCompleted() && !isSharedLink && !openTidalGlass) setTimeout(openFirstGuide, 700);
 }
 
 function init() {
   initMonitorVolume();
-  if (tidalGlassPreview) $('tidal-preview-exit').hidden = false;
   loadPresetList();
   initGenerationHistory();
   initParamSliderUX();

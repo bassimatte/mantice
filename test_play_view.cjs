@@ -29,7 +29,7 @@ const root = new URL(process.env.MANTICE_PAGES_TEST_URL || "http://127.0.0.1:891
       const play = panel.getByRole("button", {name:"Play", exact:true});
       for (const control of [panel.getByText("Tidal Glass", {exact:true}), play, motion, panel.getByRole("slider",{name:"Monitor volume"}), panel.getByRole("button",{name:"Edit"})]) {
         const box = await control.boundingBox();
-        assert.ok(box && box.width >= 24 && box.x >= 0 && box.x + box.width <= width + 1 && box.y + box.height < 270);
+        assert.ok(box && box.width >= 24 && box.x >= 0 && box.x + box.width <= width + 1 && box.y + box.height < 410, JSON.stringify(box));
       }
       await play.click();
       await page.waitForFunction(() => browserSession?.started);
@@ -39,13 +39,13 @@ const root = new URL(process.env.MANTICE_PAGES_TEST_URL || "http://127.0.0.1:891
       assert.equal(await page.evaluate(() => browserSession.voice.key), originalVoice);
       await panel.getByRole("button", {name:"Edit"}).click();
       const bounds = await page.evaluate(() => ({
-        panelBottom:document.querySelector("#play-panel").getBoundingClientRect().bottom,
+        headerBottom:document.querySelector("header").getBoundingClientRect().bottom,
         layersTop:document.activeElement?.getBoundingClientRect().top,
         playing:browserSession?.started,
         focus:document.activeElement?.closest("#layers-card")?.id,
       }));
       assert.equal(bounds.focus, "layers-card");
-      assert.ok(bounds.playing && bounds.layersTop >= bounds.panelBottom - 1);
+      assert.ok(bounds.playing && bounds.layersTop >= bounds.headerBottom - 1);
       await panel.getByRole("button", {name:"Stop", exact:true}).click();
       assert.equal(await page.evaluate(() => browserSession), null);
       await pick("Harmonic Lantern");

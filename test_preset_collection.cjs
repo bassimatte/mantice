@@ -100,7 +100,7 @@ const presets = [
     }
 
     await load("Simple Drone");
-    assert.ok(await gesture.isHidden());
+    assert.ok(await gesture.getByRole("slider", {name: "FM depth"}).isVisible());
     await collection.getByRole("link", {name: "Open Night Crossing in Morphing"}).click();
     await page.locator("#journey-card").getByRole("button", {name: "Night Crossing", exact: true}).waitFor();
     await page.waitForFunction(() => currentJourney.steps.length === 3);
