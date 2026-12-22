@@ -986,8 +986,8 @@ python main.py --journey-template shimmer --duration 300
 - `sounddevice` (for `--preview`)
 - `ffmpeg` in PATH (for MP3 export only)
 
-## Proposed software license (under review)
+## Software license
 
-A [draft Bassimat Software License](LICENSE) is proposed for Matteo Bassi's original software code. It would allow free personal and professional use, sharing and modification under the stated conditions, and commercial use of original creative output; commercial redistribution or incorporation of the software into a commercial software product or service would require written permission. This draft is not effective until adopted by the copyright holder. Existing rights and separately licensed components are unaffected.
+Matteo Bassi's original software code is licensed under the [Bassimat Software License](LICENSE). It permits free personal and professional use, modification for your own use, non-commercial sharing under the stated conditions, and commercial use of your own original creative output. Commercial redistribution or incorporation of the covered software into a commercial software product or service requires prior written permission. Existing rights and separately licensed components are unaffected.
 
 The bundled audio codecs retain their upstream terms; see [codec notices](docs/browser-audio/codecs/NOTICES.txt). Sound samples, preset assets and other separately licensed materials retain their own terms.
