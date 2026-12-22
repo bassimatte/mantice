@@ -985,3 +985,9 @@ python main.py --journey-template shimmer --duration 300
 - `fastapi`, `uvicorn[standard]` (for `--gui`)
 - `sounddevice` (for `--preview`)
 - `ffmpeg` in PATH (for MP3 export only)
+
+## Software license
+
+Matteo Bassi's original software code is licensed under the [Bassimat Software License](LICENSE). It permits free personal and professional use, modification for your own use, non-commercial sharing under the stated conditions, and commercial use of your own original creative output. Commercial redistribution or incorporation of the covered software into a commercial software product or service requires prior written permission. Existing rights and separately licensed components are unaffected.
+
+The bundled audio codecs retain their upstream terms; see [codec notices](docs/browser-audio/codecs/NOTICES.txt). Sound samples, preset assets and other separately licensed materials retain their own terms.
