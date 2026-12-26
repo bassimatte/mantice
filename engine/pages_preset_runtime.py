@@ -9,7 +9,7 @@ import yaml
 
 from .generator import mutate_ui_params
 from .preset_client import (
-    _preset_to_ui_params, _ui_params_to_preset, browser_custom_config, generate_from_request,
+    _preset_to_ui_params, _ui_params_to_preset, browser_config_response, generate_from_request,
 )
 from .preset_loader import load_preset_from_yaml_string
 
@@ -19,8 +19,7 @@ PITCHES = json.loads((SAMPLES / "pitch_cache.json").read_text(encoding="utf-8"))
 
 def dispatch(path, body):
     if path == "/api/browser-audio/config":
-        config = browser_custom_config(body, SAMPLES, PITCHES)
-        return {"ok": config is not None, "browser_live": config}
+        return browser_config_response(body, SAMPLES, PITCHES)
     if path == "/api/generate":
         return generate_from_request(body)
     if path == "/api/mutate" and isinstance(body.get("params"), dict):

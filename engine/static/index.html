@@ -3670,15 +3670,43 @@ const playbackFailures = {
   timeout: 'The audio processor took too long to start. Press Play again.',
 };
 
+// Only static identifiers from the validation contract can leave the browser.
+const validationFields = new Set(`
+  preset layers type band root voices ratios fm_ratios harmonics waveform duration saturation
+  shimmer_wet shimmer_pitch shimmer_feedback flanger_rate flanger_wet flanger_depth flanger_feedback
+  comp_ratio comp_attack_ms comp_release_ms output_gain_db reverb_space reverb_mix reverb_decay_trim
+  phaser_wet phaser_stages phaser_rate phaser_depth phaser_center_hz phaser_feedback
+  distortion_drive distortion_type filter_type filter_cutoff filter_vowel filter_lfo_depth
+  filter_lfo_rate filter_lfo_shape volume_db width pan chorus_depth chorus_voices
+  density grain_size pitch_spread pitch_semitones position_mode pitch_mode envelope source
+  wavetable_source wavetable_frame_size wavetable_scan_mode wavetable_scan_start wavetable_scan_end
+  automation binaural_beat_hz master_air_db master_output_db fm_index chorus_rate lfo_rate
+  detune_cents granular_position
+`.trim().split(/\s+/));
+function safeValidation(issue) {
+  if (validationFields.has(issue?.field) &&
+      ['choice','range','count','asset','curve','scan_bounds','malformed'].includes(issue.rule)) {
+    return {field:issue.field, rule:issue.rule};
+  }
+}
+
 const errorMonitor = (() => {
   const pending = [], actions = [];
   let send, count = 0;
+  const warnings = new Set();
   const disabled = navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true;
-  function report(kind, error, reason, operation) {
+  function report(kind, error, reason, operation, validation) {
     try {
-      if (disabled || error?.name === 'AbortError' || count >= 12) return;
-      count++;
+      if (disabled || error?.name === 'AbortError') return;
       const tags = {workflow:kind, recent:actions.join(',')};
+      const issue = kind === 'playback' && reason === 'config' && safeValidation(validation);
+      if (issue) {
+        const key = issue.field + '/' + issue.rule;
+        if (warnings.has(key) || warnings.size >= 6) return;
+        warnings.add(key);
+        tags.validation_field = issue.field;
+        tags.validation_rule = issue.rule;
+      } else if (count++ >= 12) return;
       if (kind === 'playback' && ['initial','rebuild','edit','layer_count','layer_type'].includes(operation)) {
         tags.config_operation = operation;
       }
@@ -3762,6 +3790,12 @@ const errorMonitor = (() => {
           defaultIntegrations:false, sendDefaultPii:false, sendClientReports:false,
           transportOptions:{fetchOptions:{referrerPolicy:'no-referrer', credentials:'omit'}},
           beforeSend(event) {
+            if (event.tags?.validation_field) {
+              return {event_id:event.event_id, timestamp:event.timestamp, platform:'javascript',
+                release:event.release, environment:event.environment, tags:event.tags,
+                level:'warning', message:'Preset validation',
+                fingerprint:['preset-validation', event.environment, event.tags.validation_field, event.tags.validation_rule]};
+            }
             const exception = event.exception?.values?.[0];
             if (!exception) return null;
             // Rebuild frames to exclude query strings, local files and function arguments.
@@ -3781,7 +3815,9 @@ const errorMonitor = (() => {
               exception:{values:[{type, value:event.tags.workflow, stacktrace:{frames}}]}};
           },
         });
-        send = (error, tags) => sdk.captureException(error, {tags});
+        send = (error, tags) => tags.validation_field
+          ? sdk.captureMessage('Preset validation', {level:'warning', tags})
+          : sdk.captureException(error, {tags});
         for (const event of pending.splice(0)) send(...event);
         enableProblemReports(sdk);
       } catch { pending.length = 0; }
@@ -6114,7 +6150,7 @@ function showLayerParams(layer) {
         <div class="card-subsection-label" style="margin-top:10px;">LFO</div>
         <div class="param-row">
           <label>Rate</label>
-          <input type="range" id="lp-filter_lfo_rate" min="0.01" max="4" step="0.01" value="${layer.filter_lfo_rate||0.1}" >
+          <input type="range" id="lp-filter_lfo_rate" min="0.01" max="5" step="0.01" value="${layer.filter_lfo_rate||0.1}" >
           <span class="value" id="lp-filter_lfo_rate-val">${(layer.filter_lfo_rate||0.1).toFixed(2)} Hz</span>
         </div>
         <div class="param-row">
@@ -8387,7 +8423,7 @@ async function browserCustomConfig(params, diagnostic = {}) {
         data = {reason:error.name === 'TimeoutError' ? 'config_timeout' : 'config_network'};
       }
       if (data?.ok && data.browser_live) return {live:data.browser_live};
-      if (!transientConfigFailures.has(data?.reason)) return {reason:'config'};
+      if (!transientConfigFailures.has(data?.reason)) return {reason:'config', validation:safeValidation(data?.validation)};
       if (attempt) return {reason:data.reason};
     }
   };
@@ -8399,6 +8435,7 @@ async function browserCustomConfig(params, diagnostic = {}) {
   const result = await request;
   if (!result.live && browserConfigCache.get(body) === request) browserConfigCache.delete(body);
   diagnostic.reason = result.reason;
+  diagnostic.validation = result.validation;
   return result.live ?? null;
 }
 
@@ -8431,14 +8468,14 @@ const browserEditRanges = {
   wavetable_position: [0, 1], wavetable_scan_start: [0, 1], wavetable_scan_end: [0, 1],
   wavetable_scan_rate: [0, 100], wavetable_tremor_amount: [0, 255], wavetable_tremor_rate: [0, 5],
   wavetable_detune_cents: [0, 50], wavetable_unison_blend: [0, 1], wavetable_unison_spread: [0, 1],
-  filter_cutoff: [20, 20000], filter_lfo_rate: [0, 4], filter_lfo_depth: [0, 1],
+  filter_cutoff: [20, 20000], filter_lfo_rate: [0, 5], filter_lfo_depth: [0, 1],
 };
 const browserEditChoices = {
   distortion_type: ['soft', 'hard'],
   waveform: ['saw', 'triangle', 'square'], noise_color: ['pink', 'brown', 'white'],
-  elevation_motion: ['float', 'static', 'rise', 'breathe'],
+  elevation_motion: ['float', 'static', 'rise', 'fall', 'breathe'],
   pitch_mode: ['resample', 'stretch', 'energetic'], position_mode: ['linear', 'random'],
-  filter_type: ['off', 'lp', 'hp', 'bp', 'comb'], filter_lfo_shape: ['sine', 'triangle', 'square'],
+  filter_type: ['off', 'lp', 'hp', 'bp', 'comb'], filter_lfo_shape: ['sine', 'triangle', 'square', 'random'],
 };
 
 function browserVoicePlan(params, selected = browserPreset, forExport = false, oversampledDrive = false, variants = []) {
@@ -8470,7 +8507,7 @@ function browserVoicePlan(params, selected = browserPreset, forExport = false, o
     } else if (key === 'reverb' && typeof value.enabled === 'boolean' &&
         !(config.preset.automation?.reverb_mix?.enabled && value.mix !== base.reverb.mix) &&
         ['plate', 'hall', 'cave', 'cathedral', 'infinite'].includes(value.space) &&
-        inRange(value.mix, [0, 1]) && inRange(value.decay_trim, [0, 1]) &&
+        inRange(value.mix, [0, 1]) && inRange(value.decay_trim, [0.1, 1]) &&
         inRange(value.pre_delay_ms, [0, 500]) && inRange(value.modulation_depth, [0, 1])) {
       config.preset.reverb = value.enabled ? value : null;
     } else if (key === 'binaural' && typeof value.enabled === 'boolean' &&
@@ -8649,9 +8686,10 @@ function changePlaybackSeed() {
   if (browserSession) doPreview({restart:true});
 }
 
-function keepPreviousAudio(error, reason = 'voice', operation = 'edit') {
-  errorMonitor.report('playback', error, reason, operation);
-  setStatus(playbackFailures[reason] + ' Previous sound is still playing.');
+function keepPreviousAudio(error, reason = 'voice', operation = 'edit', validation) {
+  errorMonitor.report('playback', error, reason, operation, validation);
+  const message = validation ? 'Unsupported setting. Check ' + validation.field.replaceAll('_', ' ') + ' or undo the last edit.' : playbackFailures[reason];
+  setStatus(message + ' Previous sound is still playing.');
 }
 
 async function prepareLiveEdit(session, params, seed) {
@@ -8664,7 +8702,7 @@ async function prepareLiveEdit(session, params, seed) {
   setStatus('Preparing new settings…');
   const live = await browserCustomConfig(params, diagnostic);
   if (browserSession !== session || session.editToken !== token || session.params !== currentParams) return;
-  if (!live) return keepPreviousAudio(undefined, diagnostic.reason || 'config', operation);
+  if (!live) return keepPreviousAudio(undefined, diagnostic.reason || 'config', operation, diagnostic.validation);
   const candidate = {params:currentParams, path:currentPresetPath, base:params, live, custom:true,
     revision:(prior.revision || 0) + 1};
   const plan = currentBrowserPlan(collectParams(), candidate);
@@ -8730,7 +8768,7 @@ async function doBrowserPreview(preset, requestedSeed) {
   let stage = 'context';
   function failPlayback(error, reason = stage, operation) {
     if (session && browserSession !== session) return;
-    errorMonitor.report('playback', error, reason, operation);
+    errorMonitor.report('playback', error, reason, operation, diagnostic.validation);
     registerPlaybackFailed('stream', reason === 'timeout' ? 'timeout' :
       reason === 'config' ? 'unsupported' : analyticsPlaybackFailureReason(error));
     browserPlaybackError(playbackFailures[reason]);

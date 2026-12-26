@@ -175,3 +175,45 @@ test("the dev DSP profile combines the candidates while comparison overrides sta
   assert.deepEqual(resolveDspVariants("drive", "combined"), ["drive"]);
   assert.deepEqual(resolveDspVariants(null), []);
 });
+
+import { createWavetableOscillator } from "./engine/static/browser-audio/wavetable-pilot.mjs";
+
+test("Random filter motion follows the seed and Fall changes the elevation", () => {
+  function render(shape, motion, seed = 321) {
+    const snapshot = fixture("simple-drone");
+    const state = {...fixture("simple-drone-initial-state"), catalog:true, curves:{}};
+    state.layers.forEach(layer => { layer.curves = {}; });
+    snapshot.synthesis_constructor.seed = seed;
+    for (const layer of snapshot.synthesis_constructor.preset.layers) {
+      Object.assign(layer, {filter_type:"lp", filter_cutoff:140, filter_lfo_depth:1,
+        filter_lfo_rate:5, filter_lfo_shape:shape, elevation_motion:motion,
+        elevation_range:120, elevation_speed:0.5});
+    }
+    const audio = new Float32Array(24000);
+    createCatalogEngine(snapshot, state, 48000, undefined, ["gestures"]).render(audio, new Float32Array(audio.length));
+    assert.ok(audio.every(Number.isFinite) && audio.some(x => Math.abs(x) > 1e-6));
+    return audio;
+  }
+  const random = render("random", "static");
+  assert.deepEqual(random, render("random", "static"));
+  for (const other of [render("random", "static", 322), render("sine", "static"), render("random", "fall")]) {
+    assert.ok(random.some((x,i) => Math.abs(x-other[i]) > 1e-5));
+  }
+});
+
+test("Static wavetable holds the chosen frame even at the upper endpoint", () => {
+  const initial = {frameCount:3, scanSeed:42, catalog:true,
+    voices:[{harmonics:1, frequency:1, phase:0, left:1, right:1}],
+    tables:new Map([[1, Float32Array.from([0,0,0,0,1,1,1,1,2,2,2,2])]])};
+  for (const position of [0.5, 1]) {
+    const next = createWavetableOscillator({wavetable_frame_size:4, volume_db:0,
+      wavetable_scan_start:0.5, wavetable_scan_end:1, wavetable_scan_mode:"static",
+      wavetable_position:position, wavetable_scan_rate:20, wavetable_tremor_rate:0,
+      wavetable_tremor_amount:0}, initial, 48000);
+    const pair = [0,0];
+    for (let i=0; i<5000; i++) {
+      next(pair);
+      assert.equal(pair[0], position * 2);
+    }
+  }
+});
