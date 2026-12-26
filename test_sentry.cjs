@@ -1,27 +1,39 @@
 // Pass the pinned bundle as argv[2]. All event requests are intercepted locally.
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
-const root = 'http://127.0.0.1:' + (process.env.MANTICE_TEST_PORT || 8913);
+const local = 'http://127.0.0.1:' + (process.env.MANTICE_TEST_PORT || 8913);
 
 async function verify() {
   const browser = await chromium.launch({executablePath:process.env.CHROMIUM || '/usr/bin/chromium'});
   try {
-    for (const mode of ['off','private','dnt','enabled']) {
+    for (const mode of ['off','private','dnt','enabled','production','fork','production-dnt']) {
+      const pages = mode.startsWith('production') || mode === 'fork';
+      const enabled = mode === 'enabled' || mode === 'production';
+      const environment = pages ? 'production' : 'dev';
+      const root = pages ? 'https://' + (mode === 'fork' ? 'fork' : 'bassimatte') + '.github.io/mantice' : local;
       const page = await browser.newPage();
       const events = [];
       let loads = 0;
-      if (mode === 'dnt') await page.addInitScript(() =>
+      if (mode.endsWith('dnt')) await page.addInitScript(() =>
         Object.defineProperty(navigator, 'doNotTrack', {value:'1'}));
       if (mode === 'private') await page.addInitScript(() =>
         Object.defineProperty(navigator, 'globalPrivacyControl', {value:true}));
-      await page.route('**/*', route => {
+      await page.route('**/*', async route => {
         const request = route.request();
         const url = new URL(request.url());
-        if (url.pathname === '/api/version') return route.fulfill({json:{
-          sha:'abcdef123', sentryDsn:mode === 'off' ? undefined :
+        if (url.pathname === (pages ? '/mantice/data/version.json' : '/api/version')) return route.fulfill({json:{
+          sha:'abcdef123', sentryEnvironment:pages ? 'production' : undefined, sentryDsn:mode === 'off' ? undefined :
             'https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@o1.ingest.sentry.io/123',
         }});
-        if (url.origin === root) return route.continue();
+        if (pages && url.href.startsWith(root + '/')) {
+          const path = url.pathname.slice('/mantice'.length);
+          const response = await page.request.get(local + path);
+          if (path !== '/') return route.fulfill({response});
+          const body = (await response.text()).replace('</head>',
+            '<script>window.MANTICE_PAGES={sharedBranch:"main"}</script></head>');
+          return route.fulfill({response, body});
+        }
+        if (url.origin === local) return route.continue();
         if (url.hostname === 'browser.sentry-cdn.com') {
           loads++;
           return route.fulfill({path:process.argv[2], contentType:'application/javascript',
@@ -42,25 +54,26 @@ async function verify() {
         Promise.reject(new Error('secret-name'));
       `}));
       await page.addScriptTag({url:root + '/browser-audio/test.mjs?privateToken=secret-name'});
-      if (mode === 'enabled') {
+      if (enabled) {
         await page.waitForFunction(() => window.Sentry?.getClient(), null, {timeout:5000});
         await page.evaluate(() => Sentry.flush(3000));
       }
       await page.waitForTimeout(300);
-      assert.equal(loads, mode === 'enabled' ? 1 : 0);
-      assert.equal(events.length, mode === 'enabled' ? 3 : 0);
+      assert.equal(loads, enabled ? 1 : 0);
+      assert.equal(events.length, enabled ? 3 : 0);
       for (const body of events) {
         assert.doesNotMatch(body, /secret-name|privateToken|breadcrumbs/);
         const event = JSON.parse(body.split('\n')[2]);
         assert.equal(event.release, 'mantice@abcdef123');
-        assert.equal(event.environment, 'dev');
+        assert.equal(event.environment, environment);
+        assert.deepEqual(event.fingerprint, pages ? ['{{ default }}', 'production'] : undefined);
         assert.ok(['uncaught','rejection','export'].includes(event.tags.workflow));
         assert.ok(event.exception.values[0].stacktrace.frames.some(f =>
-          f.filename === '/browser-audio/test.mjs' && f.lineno));
+          f.filename === (pages ? '/mantice' : '') + '/browser-audio/test.mjs' && f.lineno));
         assert.ok(!event.user && !event.request);
       }
-      assert.equal(await page.locator('#btn-problem').evaluate(el => el.style.display !== 'none'), mode === 'enabled');
-      if (mode === 'enabled') {
+      assert.equal(await page.locator('#btn-problem').evaluate(el => el.style.display !== 'none'), enabled);
+      if (enabled) {
         await page.evaluate(() => document.getElementById('btn-problem').click());
         const input = page.locator('#problem-dialog textarea');
         await input.fill('   ');
@@ -78,6 +91,7 @@ async function verify() {
         assert.doesNotMatch(events[3], /secret-name|privateToken|breadcrumbs/);
         const feedback = JSON.parse(events[3].split('\n')[2]);
         assert.equal(feedback.contexts.feedback.message, 'Test audio issue');
+        assert.equal(feedback.environment, environment);
         assert.equal(feedback.release, 'mantice@abcdef123');
         assert.match(await page.textContent('#problem-dialog [role=status]'), /Report sent/);
       }

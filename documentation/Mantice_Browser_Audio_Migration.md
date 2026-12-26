@@ -817,3 +817,10 @@ The production-shaped build passed Chromium checks for the sticky transport, ico
 Plan to promote the verified dev message to the production Pages build. Preserve the existing support preference key, snooze, opt-out and frequency cap. Keep the download first and verify preset and Journey exports, including suppression after dismissal, before checking the deployed site.
 
 The production-shaped build passed all 11 targeted support and sharing checks. Chromium verified that the message appears only after the WAV download is initiated, that a rejected export shows no offer, and that both dismissal choices survive reloads. The static smoke suite passed with only mocked publishing requests. Next, push main and verify the feature flag and download behavior on the public site.
+
+### Public Sentry release — plan
+Publish Mantice's public browser DSN in main Pages metadata only. Require the official production URL, retain privacy opt-outs, preserve the Railway dev configuration, label feedback and automatic events by environment and separate production issue grouping. Retain sanitized Pages stack locations. Exercise the real pinned SDK against intercepted requests before releasing and verify the public deployment.
+
+The Pages builder now includes production metadata. The shared UI applies the deployment environment, keeps the existing dev grouping and separates production issues, recognizes Pages frames, and describes both sites in the privacy notice. Next build the static artifact and extend the SDK test to simulate production and forks, including feedback retry and privacy checks.
+
+The main artifact built with 74 official and 58 shared presets. Five Python tests passed. Chromium with the integrity-checked SDK passed seven configurations, including dev and production error and feedback envelopes, stack redaction, retry after HTTP 503, opt-outs and fork suppression. Next push this release to main, match the hosted SHA, and check the real production SDK and ingestion response. Do not send user content.

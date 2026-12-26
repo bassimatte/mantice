@@ -184,6 +184,10 @@ def build(out: Path, share_origin: str, branch: str) -> None:
     version = {"sha": sha, "repo": "https://github.com/bassimatte/mantice"}
     if branch == "dev":
         version["liveMasterDrive"] = "4x"
+    elif branch == "main":
+        # Public browser ingestion key for Mantice, never a Sentry API token.
+        version["sentryDsn"] = "https://0f030865cc69d7f303839fe4a9d20132@o4512627276316672.ingest.de.sentry.io/4512628402487376"
+        version["sentryEnvironment"] = "production"
     version["dspProfile"] = "combined"
     version["inlineExportSupport"] = True
     write_json(data / "version.json", version)

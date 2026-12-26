@@ -3038,7 +3038,7 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
       <div class="docs-panel" id="tab-privacy">
         <h3>Privacy</h3>
         <div class="philosophy-section">
-          <p>When enabled on the development site, Sentry receives error categories, code locations, app version, browser information and broad playback settings. Automatic reports exclude audio, preset names, form contents and session recordings. Report a Problem sends the description you choose to submit. Do Not Track and Global Privacy Control disable these reports.</p>
+          <p>On the public and development sites, Sentry receives error categories, code locations, app version, browser information and broad playback settings. Automatic reports exclude audio, preset names, form contents and session recordings. Report a Problem sends the description you choose to submit. Do Not Track and Global Privacy Control disable these reports.</p>
           <p>The public MANTICE website uses <a href="https://umami.is/" target="_blank" rel="noopener" style="color:var(--accent)">Umami</a> for anonymous, aggregate usage statistics. Umami does not use cookies, fingerprint visitors, or track people across websites.</p>
           <p>MANTICE records only predefined actions and coarse categories: for example starting audio, reaching listening milestones, loading a preset category, completing or failing a major workflow, opening the gallery, first using a major feature, or completing a render. Performance and failure data is bucketed; exact timings and error messages are not sent. MANTICE does not send preset names, creator names, sound parameters, imported filenames, search text, audio, samples, wavetables, or free-form user content.</p>
           <p>Analytics runs only on the official <code>bassimatte.github.io</code> website. Local browser and Python installations, repository forks, and preview deployments are not tracked. URL query strings and fragments are excluded, and browser Do Not Track preferences are respected.</p>
@@ -3724,8 +3724,12 @@ const errorMonitor = (() => {
       catch { finish(false); }
     };
   }
-  function start({sha, sentryDsn}) {
-    if (disabled || !sentryDsn || !/^[a-f0-9]{7,40}$/.test(sha)) {
+  function start({sha, sentryDsn, sentryEnvironment}) {
+    // Railway dev supplies a DSN without an environment. Only official Pages may report production.
+    const environment = pagesBuild ? sentryEnvironment : 'dev';
+    const allowed = !pagesBuild || (environment === 'production' && pagesBuild.sharedBranch === 'main' &&
+      location.origin === 'https://bassimatte.github.io' && /^\/mantice\/(?:index\.html)?$/.test(location.pathname));
+    if (disabled || !allowed || !sentryDsn || !/^[a-f0-9]{7,40}$/.test(sha)) {
       pending.length = 0;
       count = 12;
       return;
@@ -3739,7 +3743,7 @@ const errorMonitor = (() => {
       try {
         const sdk = window.Sentry;
         sdk.init({
-          dsn:sentryDsn, environment:'dev', release:'mantice@' + sha,
+          dsn:sentryDsn, environment, release:'mantice@' + sha,
           defaultIntegrations:false, sendDefaultPii:false, sendClientReports:false,
           transportOptions:{fetchOptions:{referrerPolicy:'no-referrer', credentials:'omit'}},
           beforeSend(event) {
@@ -3751,14 +3755,16 @@ const errorMonitor = (() => {
               if (!f.filename) continue;
               let url;
               try { url = new URL(f.filename, location.origin); } catch { continue; }
+              const path = pagesBuild ? url.pathname.replace(/^\/mantice\//, '/') : url.pathname;
               if (url.origin !== location.origin ||
-                  !/^\/(?:index\.html|browser-audio\/[a-z-]+\.mjs)?$/.test(url.pathname)) continue;
+                  !/^\/(?:index\.html|browser-audio\/[a-z-]+\.mjs)?$/.test(path)) continue;
               frames.push({filename:url.pathname, lineno:f.lineno, colno:f.colno, in_app:true});
             }
             const type = /^(Type|Range|Syntax|Reference|URI|Eval)?Error$/.test(exception.type)
               ? exception.type : 'Error';
             return {event_id:event.event_id, timestamp:event.timestamp, platform:'javascript',
-              release:event.release, environment:'dev', tags:event.tags,
+              release:event.release, environment, tags:event.tags,
+              ...(environment === 'production' ? {fingerprint:['{{ default }}', environment]} : {}),
               exception:{values:[{type, value:event.tags.workflow, stacktrace:{frames}}]}};
           },
         });
