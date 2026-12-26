@@ -158,7 +158,7 @@ function getAssets(presetId) {
 // A session owns all active, loading and fading voices. No decoded catalog assets
 // survive Stop, and a late worklet callback cannot resurrect a superseded edit.
 export function createEditableVoice(context, presetId, destination, callbacks, requestedSeed, {oversampledDrive = false, variants = []} = {}) {
-  const cache = { module: context.audioWorklet.addModule(workletUrl) };
+  let cache = { module: context.audioWorklet.addModule(workletUrl) };
   const voices = new Set();
   let current, pending, seed = requestedSeed;
   const active = slot => voices.has(slot) && callbacks.active();
@@ -169,7 +169,12 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
     slot.output.disconnect();
   }
   function failed(slot, error, reason) {
-    if (active(slot) && (slot === pending || slot === current)) callbacks.failed(error, reason);
+    if (!active(slot)) return;
+    if (slot === pending && current) {
+      pending = null;
+      dispose(slot);
+      callbacks.editFailed?.(error, reason);
+    } else if (slot === pending || slot === current) callbacks.failed(error, reason);
   }
   function ready(slot) {
     if (!active(slot) || pending !== slot) return;
@@ -193,6 +198,8 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
       slot.output.gain.setValueAtTime(0, now);
       slot.output.gain.linearRampToValueAtTime(1, now + fade);
     }
+    cache = slot.cache;
+    slot.commit?.();
     callbacks.started();
   }
   async function prepare(slot, config) {
@@ -203,7 +210,7 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
         meters: peaks => { if (active(slot) && current === slot) callbacks.meters?.(peaks); },
         started: () => ready(slot),
         failed: () => failed(slot, undefined, "processor"),
-      }, seed, config, cache, oversampledDrive, variants, slot.damping);
+      }, slot.seed, config, slot.cache, oversampledDrive, variants, slot.damping);
       if (!active(slot)) {
         slot.voice?.stop();
         return;
@@ -217,7 +224,13 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
   return {
     get seed() { return seed; },
     get key() { return current?.key; },
-    update(plan) {
+    cancelPending() {
+      if (pending && current) {
+        dispose(pending);
+        pending = null;
+      }
+    },
+    update(plan, commit, nextSeed = seed) {
       if (!plan) return callbacks.failed(undefined, "config");
       if (pending && pending.key !== plan.key) {
         dispose(pending);
@@ -232,7 +245,9 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
       const output = context.createGain();
       output.gain.value = current ? 0 : 1;
       output.connect(destination);
-      pending = { key: plan.key, mix: plan.mix, output, damping: plan.damping };
+      // Decoded tables and samples are indexed by layer in this cache.
+      pending = { commit, seed: nextSeed, key: plan.key, mix: plan.mix, output, damping: plan.damping,
+        cache: commit ? {module:cache.module} : cache };
       voices.add(pending);
       void prepare(pending, plan.config);
     },
