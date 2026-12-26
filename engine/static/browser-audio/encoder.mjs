@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 import { wavHeader } from "./simple-drone.mjs";
 
 // All codecs run in disposable export workers. Copy encoder output before

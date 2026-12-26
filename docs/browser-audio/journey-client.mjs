@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 import { assetUrl } from "./asset-url.mjs";
 import { prepareCatalog } from "./catalog.mjs";
 import { prepareLiveImpulse, matchImpulseRate } from "./playback.mjs";

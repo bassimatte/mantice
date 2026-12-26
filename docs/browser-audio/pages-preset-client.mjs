@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 const operations = new Set([
   "/api/browser-audio/config", "/api/generate", "/api/mutate",
   "/api/preset/load-yaml", "/api/export-preset",

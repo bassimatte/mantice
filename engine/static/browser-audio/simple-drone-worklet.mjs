@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 import { createBassPreservingDrive, createOversampledDrive } from "./live-drive.mjs";
 import { globalEffects } from "./effects.mjs";
 import {

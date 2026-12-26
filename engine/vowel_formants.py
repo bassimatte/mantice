@@ -1,3 +1,5 @@
+# Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+# https://github.com/bassimatte/mantice/blob/main/LICENSE
 # Formant frequencies (Hz) and bandwidths (Hz) for the five primary vowels
 VOWEL_FORMANTS: dict = {
     'a': [(800, 120), (1200, 180), (2500, 280)],

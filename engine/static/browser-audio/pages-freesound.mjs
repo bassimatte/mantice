@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 const apiRoot = new URL("https://freesound.org/apiv2/");
 const localSample = /^freesound_cache\/browser-\d{1,12}\.(ogg|mp3)$/;
 let token = "";

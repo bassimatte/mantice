@@ -1,3 +1,5 @@
+# Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+# https://github.com/bassimatte/mantice/blob/main/LICENSE
 """Build the Mantice dev experiment for a plain static host."""
 from __future__ import annotations
 

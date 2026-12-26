@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 const localSource = /^wavetables\/local\/[a-f0-9-]{36}\.wav$/;
 let database;
 function openDatabase() {

@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 import { createGestureSlew } from "./dsp-trials.mjs";
 import { curveAt, airShelf, distortion, phaser, flanger as createFlanger } from "./effects.mjs";
 import { createGranularOscillator, createGrainRandom } from "./granular-pilot.mjs";

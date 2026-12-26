@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 const VARIANTS = ["gestures", "drive", "reverb", "grains", "journey"];
 
 export function resolveDspVariants(requested, profile) {

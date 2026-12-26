@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 import { dampLateImpulse } from "./dsp-trials.mjs";
 import { assetUrl } from "./asset-url.mjs";
 import { prepareCatalog } from "./catalog.mjs";

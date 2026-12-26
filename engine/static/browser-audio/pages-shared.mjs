@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 const branch = globalThis.MANTICE_PAGES?.sharedBranch === "main" ? "main" : "dev";
 const root = new URL(`https://raw.githubusercontent.com/bassimatte/mantice/${branch}/shared/`);
 const validId = /^[a-zA-Z0-9_-]{1,120}$/;

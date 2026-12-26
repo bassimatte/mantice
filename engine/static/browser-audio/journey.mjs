@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 import { createBassPreservingDrive } from "./live-drive.mjs";
 import { createBassFadeCompensation } from "./dsp-trials.mjs";
 import { curveAt, earlyImpulse, globalEffects } from "./effects.mjs";

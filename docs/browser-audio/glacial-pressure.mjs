@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 import { encodePilotWav, renderGlacialPressure } from "./simple-drone.mjs";
 
 export function prepareImpulse(context, source, kernel, trim) {

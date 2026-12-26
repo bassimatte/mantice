@@ -35,7 +35,7 @@ Prefer a DAW? The [separate VST3 instrument](https://github.com/bassimatte/manti
 
 ## License
 
-Matteo Bassi's original software code is licensed under the [Bassimat Software License](LICENSE). It permits free personal and professional use, modification for your own use, non-commercial sharing under the stated conditions, and commercial use of your own original creative output. Commercial redistribution or incorporation of the covered software into a commercial software product or service requires prior written permission. Existing rights and separately licensed components are unaffected.
+Matteo Bassi's original software code is licensed under the [Bassimat Software License](LICENSE). It permits free personal and professional use, modification for your own use, non-commercial sharing under the stated conditions, and commercial use of your own original creative output. You need prior written permission to redistribute the software commercially, offer it as a rebranded or white-label commercial product or service, or incorporate it into commercial software or services. Existing rights and separately licensed components are unaffected.
 
 The bundled audio codecs retain their upstream terms; see [codec notices](docs/browser-audio/codecs/NOTICES.txt). Sound samples, preset assets and other separately licensed materials retain their own terms.
 

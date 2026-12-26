@@ -1,3 +1,5 @@
+# Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+# https://github.com/bassimatte/mantice/blob/main/LICENSE
 """
 engine/air_pressure_engine.py
 ------------------------------

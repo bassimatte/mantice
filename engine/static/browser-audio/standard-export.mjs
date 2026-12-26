@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 import { globalEffects, curveAt, earlyImpulse } from "./effects.mjs";
 import { createEncoder } from "./encoder.mjs";
 import { cascade, createCatalogEngine, saturate, upsample } from "./simple-drone.mjs";

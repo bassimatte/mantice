@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 import { curveAt, airShelf, distortion, phaser, flanger as createFlanger } from "./effects.mjs";
 import { createGranularOscillator, createGrainRandom } from "./granular-pilot.mjs";
 // Fixed-seed browser synthesis for the pilot presets. State persists across render blocks.

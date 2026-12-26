@@ -1,3 +1,5 @@
+# Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+# https://github.com/bassimatte/mantice/blob/main/LICENSE
 """Master bus EQ and compressor processing for offline and streaming audio."""
 
 from __future__ import annotations

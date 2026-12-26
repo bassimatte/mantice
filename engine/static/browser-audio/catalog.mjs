@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 import { initializePilotVoices, initializeWavetablePhases } from "./pilot-seed.mjs";
 import { createGrainRandom, decodeGrainSamples } from "./granular-pilot.mjs";
 import { decodePilotWavetables } from "./wavetable-pilot.mjs";

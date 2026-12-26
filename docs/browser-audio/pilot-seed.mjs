@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 import { createMt19937, createNumpyPcg64 } from "./seeded-random.mjs";
 
 const TAU = 2 * Math.PI;

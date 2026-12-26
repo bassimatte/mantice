@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 // The static build sets the base to the directory containing index.html.
 const catalogFiles = new Map([
   ["/api/presets", "presets.json"],

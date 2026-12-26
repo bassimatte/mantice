@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 export function createMt19937(seed, pythonSeed = false) {
   const size = 624;
   const state = new Uint32Array(size);

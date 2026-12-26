@@ -1,3 +1,5 @@
+# Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+# https://github.com/bassimatte/mantice/blob/main/LICENSE
 SAMPLE_RATE = 22_050
 STREAM_SAMPLE_RATE = 22_050  # shared standard rate for preview, web, and CLI renders
 BIT_DEPTH   = "PCM_16"

@@ -1,3 +1,5 @@
+# Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+# https://github.com/bassimatte/mantice/blob/main/LICENSE
 """Streaming wavetable oscillator for imported multi-frame WAV files."""
 
 from pathlib import Path

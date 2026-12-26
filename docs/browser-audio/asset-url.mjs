@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 // Worker and module URLs stay relative to the frontend, including on Pages.
 export function assetUrl(path, base = import.meta.url) {
   const pageBase = globalThis.MANTICE_STATIC_BASE;

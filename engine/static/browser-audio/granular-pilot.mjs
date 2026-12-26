@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 import { createBoundedGrainScan } from "./dsp-trials.mjs";
 import { curveAt } from "./effects.mjs";
 import { assetUrl } from "./asset-url.mjs";

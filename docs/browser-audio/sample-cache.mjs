@@ -1,3 +1,5 @@
+/* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+ * https://github.com/bassimatte/mantice/blob/main/LICENSE */
 // Source arrays are read-only inputs. Oscillator state, layer filters and
 // seeded tables are rebuilt for each voice. Bound completed entries by bytes.
 export function sampleCache(limit = 16 * 1024 * 1024) {

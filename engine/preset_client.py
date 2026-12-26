@@ -1,3 +1,5 @@
+# Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
+# https://github.com/bassimatte/mantice/blob/main/LICENSE
 """Preset operations shared by the FastAPI server and the Pages worker."""
 from __future__ import annotations
 
