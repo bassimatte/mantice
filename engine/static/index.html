@@ -3655,15 +3655,27 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
 
 <script>
 // Keep startup errors until the service confirms that reporting is enabled.
+const playbackFailures = {
+  context: 'Audio could not start. Check browser audio permissions and press Play again.',
+  prepare: 'Could not load the audio engine. Reload Mantice and try again.',
+  config: 'Unsupported browser settings. Undo the last edit or reload the preset.',
+  rebuild: 'Could not apply the new settings. Undo the last edit or reload the preset.',
+  changed: 'Settings changed during startup. Press Play again when ready.',
+  voice: 'Could not load the preset audio. Reload the preset and try again.',
+  processor: 'The audio processor stopped. Press Play to restart it.',
+  timeout: 'The audio processor took too long to start. Press Play again.',
+};
+
 const errorMonitor = (() => {
   const pending = [], actions = [];
   let send, count = 0;
   const disabled = navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true;
-  function report(kind, error) {
+  function report(kind, error, reason) {
     try {
       if (disabled || error?.name === 'AbortError' || count >= 12) return;
       count++;
       const tags = {workflow:kind, recent:actions.join(',')};
+      if (kind === 'playback' && typeof reason === 'string' && Object.hasOwn(playbackFailures, reason)) tags.playback_reason = reason;
       try {
         const layers = currentParams?.layers || [];
         tags.source = ['official','community','local','gallery','generator','mutation','journey']
@@ -8246,7 +8258,8 @@ function liveReload(crossfadeOverride = null) {
   }
   if (browserSession) {
     const params = collectParams();
-    if (browserSession.preset.custom && !browserSession.voice) return;
+    // Startup reads the latest controls after resume and again after any rebuild.
+    if (!browserSession.voice) return;
     const plan = currentBrowserPlan(params);
     if (!plan) return doPreview({restart:true, seed:browserSession.voice?.seed});
     browserSession.voice?.update(plan);
@@ -8508,10 +8521,10 @@ function browserVoicePlan(params, selected = browserPreset, forExport = false, o
   };
 }
 
-function currentBrowserPlan(params) {
-  if (!browserPreset || browserPreset.params !== currentParams || browserPreset.path !== currentPresetPath) return null;
+function currentBrowserPlan(params, selected = browserPreset) {
+  if (!selected || selected.params !== currentParams || selected.path !== currentPresetPath) return null;
   const variants = browserSession?.variants ?? [];
-  const plan = browserVoicePlan(params, browserPreset, false, browserSession?.oversampledDrive, variants);
+  const plan = browserVoicePlan(params, selected, false, browserSession?.oversampledDrive, variants);
   if (plan && variants.includes('reverb')) {
     plan.damping = $('dsp-damping').valueAsNumber;
     plan.key += '/damping:' + plan.damping;
@@ -8654,11 +8667,13 @@ async function doBrowserPreview(preset, requestedSeed) {
   registerPlaybackRequested('stream');
   let session;
 
-  function failPlayback(error) {
+  let stage = 'context';
+  function failPlayback(error, reason = stage) {
     if (session && browserSession !== session) return;
-    errorMonitor.report('playback', error);
-    registerPlaybackFailed('stream', 'unsupported');
-    browserPlaybackError('Playback unavailable. Check your connection or try a different preset.');
+    errorMonitor.report('playback', error, reason);
+    registerPlaybackFailed('stream', reason === 'timeout' ? 'timeout' :
+      reason === 'config' ? 'unsupported' : analyticsPlaybackFailureReason(error));
+    browserPlaybackError(playbackFailures[reason]);
   }
 
   try {
@@ -8678,20 +8693,46 @@ async function doBrowserPreview(preset, requestedSeed) {
         : 'Browser Audio paused — press Play to resume');
     };
     context.addEventListener('statechange', showState);
+    stage = 'prepare';
     const [module, , config, version, variants] = await Promise.all([
-      import('./browser-audio/playback.mjs'), context.resume(),
+      import('./browser-audio/playback.mjs'), context.resume().catch(error => {
+        stage = 'context';
+        throw error;
+      }),
       preset.custom && !preset.live ? browserCustomConfig(preset.base) : preset.live,
       appVersion, appDsp,
     ]);
     if (!active()) return;
     if (preset.custom) {
-      if (!config) return browserPlaybackError('Unsupported browser settings. Undo the edit or choose another preset.');
+      if (!config) return failPlayback(undefined, 'config');
       preset.live = config;
     }
 
     session.variants = variants;
     session.oversampledDrive = version?.liveMasterDrive === "4x";
-    const initialPlan = currentBrowserPlan(collectParams());
+    stage = 'config';
+    const params = collectParams();
+    let initialPlan = currentBrowserPlan(params);
+    if (!initialPlan) {
+      // Structural edits during resume invalidate the original coefficients.
+      // Rebase once. Never publish stale work after Stop or a newer Play.
+      if (!params || browserPreset !== preset || session.params !== currentParams) {
+        return failPlayback(undefined, 'changed');
+      }
+      stage = 'rebuild';
+      setStatus('Updating audio settings…');
+      const live = await browserCustomConfig(params);
+      if (!active()) return;
+      if (browserPreset !== preset || session.params !== currentParams) return failPlayback(undefined, 'changed');
+      if (!live) return failPlayback(undefined, 'rebuild');
+      const latest = collectParams();
+      const rebuilt = {params:currentParams, path:currentPresetPath, base:params, live, custom:true};
+      initialPlan = currentBrowserPlan(latest, rebuilt);
+      if (!initialPlan) return failPlayback(undefined,
+        JSON.stringify(params) === JSON.stringify(latest) ? 'rebuild' : 'changed');
+      browserPreset = session.preset = preset = rebuilt;
+    }
+    stage = 'voice';
     function started() {
       if (!active() || session.started) return;
       currentSeed = session.voice.seed;

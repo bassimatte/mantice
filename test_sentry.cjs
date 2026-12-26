@@ -29,7 +29,7 @@ async function verify() {
         }
         if (url.hostname === 'o1.ingest.sentry.io') {
           if (request.method() === 'POST') events.push(request.postData());
-          return route.fulfill({status:events.length === 4 ? 503 : 200, json:{}, headers:{'Access-Control-Allow-Origin':'*'}});
+          return route.fulfill({status:events.length === 5 ? 503 : 200, json:{}, headers:{'Access-Control-Allow-Origin':'*'}});
         }
         return route.abort();
       });
@@ -37,7 +37,8 @@ async function verify() {
       await page.waitForFunction(() => document.getElementById('app-version-link').textContent === 'abcdef1');
       await page.route('**/browser-audio/test.mjs*', route => route.fulfill({contentType:'application/javascript', body:`
         errorMonitor.report('export', new DOMException('cancel','AbortError'));
-        errorMonitor.report('export', new Error('secret-name'));
+        errorMonitor.report('playback', new Error('secret-name'), 'config');
+        errorMonitor.report('export', new Error('secret-name'), 'secret-name');
         setTimeout(() => { throw new TypeError('secret-name'); }, 0);
         Promise.reject(new Error('secret-name'));
       `}));
@@ -48,15 +49,16 @@ async function verify() {
       }
       await page.waitForTimeout(300);
       assert.equal(loads, mode === 'enabled' ? 1 : 0);
-      assert.equal(events.length, mode === 'enabled' ? 3 : 0);
+      assert.equal(events.length, mode === 'enabled' ? 4 : 0);
       for (const body of events) {
         assert.doesNotMatch(body, /secret-name|privateToken|breadcrumbs/);
         const event = JSON.parse(body.split('\n')[2]);
         assert.equal(event.release, 'mantice@abcdef123');
         assert.equal(event.environment, 'dev');
-        assert.ok(['uncaught','rejection','export'].includes(event.tags.workflow));
+        assert.ok(['uncaught','rejection','export','playback'].includes(event.tags.workflow));
         assert.ok(event.exception.values[0].stacktrace.frames.some(f =>
           f.filename === '/browser-audio/test.mjs' && f.lineno));
+        assert.equal(event.tags.playback_reason, event.tags.workflow === 'playback' ? 'config' : undefined);
         assert.ok(!event.user && !event.request);
       }
       assert.equal(await page.locator('#btn-problem').evaluate(el => el.style.display !== 'none'), mode === 'enabled');
@@ -65,7 +67,7 @@ async function verify() {
         const input = page.locator('#problem-dialog textarea');
         await input.fill('   ');
         await page.click('#problem-dialog [type=submit]');
-        assert.equal(events.length, 3);
+        assert.equal(events.length, 4);
         await input.fill('Test audio issue');
         await page.click('#problem-dialog [type=submit]');
         const status = page.locator('#problem-dialog [role=status]');
@@ -74,9 +76,9 @@ async function verify() {
         await page.click('#problem-dialog [type=submit]');
         await status.filter({hasText:'Report sent'}).waitFor({timeout:4000});
         assert.equal(await input.inputValue(), '');
-        assert.equal(events.length, 5);
-        assert.doesNotMatch(events[3], /secret-name|privateToken|breadcrumbs/);
-        const feedback = JSON.parse(events[3].split('\n')[2]);
+        assert.equal(events.length, 6);
+        assert.doesNotMatch(events[4], /secret-name|privateToken|breadcrumbs/);
+        const feedback = JSON.parse(events[4].split('\n')[2]);
         assert.equal(feedback.contexts.feedback.message, 'Test audio issue');
         assert.equal(feedback.release, 'mantice@abcdef123');
         assert.match(await page.textContent('#problem-dialog [role=status]'), /Report sent/);
