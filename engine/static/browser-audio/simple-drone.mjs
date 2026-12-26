@@ -4,7 +4,7 @@ import { createGestureSlew } from "./dsp-trials.mjs";
 import { curveAt, airShelf, distortion, phaser, flanger as createFlanger } from "./effects.mjs";
 import { createGranularOscillator, createGrainRandom } from "./granular-pilot.mjs";
 // Fixed-seed browser synthesis for the pilot presets. State persists across render blocks.
-import { createWavetableOscillator, prepareWavetableLayer } from "./wavetable-pilot.mjs";
+import { createWavetableOscillator, prepareWavetableLayer, smoothRandom } from "./wavetable-pilot.mjs";
 
 const TAU = 2 * Math.PI;
 const amplitude = (db) => 10 ** (db / 20);
@@ -183,15 +183,19 @@ function createToneFilter(control, rate, initial) {
   const sections = band ? [butterworth(0.7 * control.filter_cutoff, rate, 2, true)[0], coefficients(1.4 * control.filter_cutoff)] : [coefficients(control.filter_cutoff)];
   const left = cascade(sections);
   const right = cascade(sections);
-  let previousBlock = -1, phase = 0;
+  let previousBlock = -1, phase = 0, cycles = 0;
   const blockSize = initial?.smoothGestures || initial?.curves?.filter_cutoff || initial?.curves?.filter_lfo_rate ? 128 : 4096;
   return (pair, frame) => {
     const block = Math.floor(frame / blockSize);
     if ((control.filter_lfo_depth > 0.001 || initial?.catalog) && block !== previousBlock) {
       const cycle = phase;
-      phase = (phase + control.filter_lfo_rate * blockSize / rate) % 1;
+      const next = phase + control.filter_lfo_rate * blockSize / rate;
+      const randomPhase = cycles + cycle;
+      cycles += Math.floor(next);
+      phase = next % 1;
       const position = cycle % 1;
       const lfo = control.filter_lfo_shape === "triangle" ? 1 - 2 * Math.abs(2 * position - 1)
+        : control.filter_lfo_shape === "random" ? 2 * smoothRandom(randomPhase, initial?.lfoSeed ?? 0) - 1
         : control.filter_lfo_shape === "square" ? (position < 0.5 ? 1 : -1)
           : Math.sin(TAU * cycle);
       const fc = Math.min(rate * 0.495, control.filter_cutoff * 2 ** (2 * control.filter_lfo_depth * lfo));
@@ -385,6 +389,8 @@ function createElevation(cfg, rate) {
       const halfRange = cfg.elevation_range / 2;
       if (cfg.elevation_motion === "rise") {
         angle = cfg.elevation - halfRange + cfg.elevation_range * (phase % 1);
+      } else if (cfg.elevation_motion === "fall") {
+        angle = cfg.elevation + halfRange - cfg.elevation_range * (phase % 1);
       } else if (cfg.elevation_motion === "float") {
         angle = cfg.elevation + Math.sin(TAU * phase) * halfRange;
       } else if (cfg.elevation_motion === "breathe") {
@@ -485,6 +491,7 @@ export function createCatalogEngine(snapshot, initial, rate, masterDrive, varian
   const layers = initial.layers.map((layer, i) => ({
     ...layer, catalog: true, duration: preset.duration, live: true,
     smoothGestures: variants.includes("gestures"), boundedGrains: variants.includes("grains"),
+    lfoSeed: ((seed + i) ^ 0x7f4a7c15) >>> 0,
     random: createGrainRandom((seed + i) >>> 0),
     formants: layer.formants?.map(bank => retuneSections(bank, initial.sampleRate, rate)),
   }));
@@ -557,9 +564,9 @@ function createPilotEngine(preset, initial, rate, enableTone = true, masterDrive
             !Number.isFinite(control.width) || control.width < 0 || control.width > 2 ||
             !["off", "lp", "hp", "lowpass", "bp", "comb", "formant"].includes(control.filter_type) ||
             !Number.isFinite(control.filter_cutoff) || control.filter_cutoff < 20 || control.filter_cutoff > 20000 ||
-            !Number.isFinite(control.filter_lfo_rate) || control.filter_lfo_rate < 0 || control.filter_lfo_rate > 4 ||
+            !Number.isFinite(control.filter_lfo_rate) || control.filter_lfo_rate < 0 || control.filter_lfo_rate > 5 ||
             !Number.isFinite(control.filter_lfo_depth) || control.filter_lfo_depth < 0 || control.filter_lfo_depth > 1 ||
-            !["sine", "triangle", "square"].includes(control.filter_lfo_shape))) return;
+            !["sine", "triangle", "square", "random"].includes(control.filter_lfo_shape))) return;
       controls.forEach((control, i) => layers[i].setMix(control, immediate));
     },
 

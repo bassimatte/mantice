@@ -51,7 +51,7 @@ from . import config
 from .preset_loader import load_preset, load_preset_from_yaml_string
 from .preset_client import (
     _preset_to_ui_params, _ui_params_to_preset,
-    browser_coefficients, browser_custom_config, generate_from_request,
+    browser_coefficients, browser_config_response, browser_custom_config, generate_from_request,
 )
 from .streaming_engine import StreamingDroneEngine
 from .exporter import export_audio
@@ -1013,8 +1013,7 @@ async def browser_audio_config(request: Request):
             if len(raw) + len(chunk) > 256 * 1024:
                 return JSONResponse({"ok": False}, status_code=413)
             raw.extend(chunk)
-        config = _browser_custom_config(json.loads(raw))
-        return JSONResponse({"ok": config is not None, "browser_live": config})
+        return JSONResponse(browser_config_response(json.loads(raw), _SAMPLES_DIR, _pitch_cache))
     except (AttributeError, ArithmeticError, KeyError, TypeError, ValueError, OSError):
         return JSONResponse({"ok": False}, status_code=400)
 

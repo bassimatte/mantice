@@ -41,7 +41,7 @@ async function verify() {
         }
         if (url.hostname === 'o1.ingest.sentry.io') {
           if (request.method() === 'POST') events.push(request.postData());
-          return route.fulfill({status:events.length === 5 ? 503 : 200, json:{}, headers:{'Access-Control-Allow-Origin':'*'}});
+          return route.fulfill({status:events.length === 6 ? 503 : 200, json:{}, headers:{'Access-Control-Allow-Origin':'*'}});
         }
         return route.abort();
       });
@@ -49,7 +49,10 @@ async function verify() {
       await page.waitForFunction(() => document.getElementById('app-version-link').textContent === 'abcdef1');
       await page.route('**/browser-audio/test.mjs*', route => route.fulfill({contentType:'application/javascript', body:`
         errorMonitor.report('export', new DOMException('cancel','AbortError'));
-        errorMonitor.report('playback', new Error('secret-name'), 'worker_start', 'layer_count');
+        for (let i=0; i<2; i++) errorMonitor.report('playback', undefined, 'config', 'edit',
+          {field:'filter_lfo_shape',rule:'choice',value:'secret-name'});
+        errorMonitor.report('playback', new Error('secret-name'), 'worker_start', 'layer_count',
+          {field:'secret-name',rule:'secret-name'});
         errorMonitor.report('export', new Error('secret-name'), 'secret-name', 'secret-name');
         setTimeout(() => { throw new TypeError('secret-name'); }, 0);
         Promise.reject(new Error('secret-name'));
@@ -61,12 +64,23 @@ async function verify() {
       }
       await page.waitForTimeout(300);
       assert.equal(loads, enabled ? 1 : 0);
-      assert.equal(events.length, enabled ? 4 : 0);
+      assert.equal(events.length, enabled ? 5 : 0);
+      assert.equal(events.filter(body => JSON.parse(body.split('\n')[2]).level === 'warning').length,
+        events.length ? 1 : 0);
       for (const body of events) {
         assert.doesNotMatch(body, /secret-name|privateToken|breadcrumbs/);
         const event = JSON.parse(body.split('\n')[2]);
         assert.equal(event.release, 'mantice@abcdef123');
         assert.equal(event.environment, environment);
+        if (event.level === 'warning') {
+          assert.equal(event.message, 'Preset validation');
+          assert.equal(event.tags.validation_field, 'filter_lfo_shape');
+          assert.equal(event.tags.validation_rule, 'choice');
+          assert.equal(event.tags.config_operation, 'edit');
+          assert.deepEqual(event.fingerprint, ['preset-validation',event.environment,'filter_lfo_shape','choice']);
+          assert.ok(!event.exception && !event.user && !event.request);
+          continue;
+        }
         assert.deepEqual(event.fingerprint, pages ? ['{{ default }}', 'production'] : undefined);
         assert.ok(['uncaught','rejection','export','playback'].includes(event.tags.workflow));
         assert.ok(event.exception.values[0].stacktrace.frames.some(f =>
@@ -81,7 +95,7 @@ async function verify() {
         const input = page.locator('#problem-dialog textarea');
         await input.fill('   ');
         await page.click('#problem-dialog [type=submit]');
-        assert.equal(events.length, 4);
+        assert.equal(events.length, 5);
         await input.fill('Test audio issue');
         await page.click('#problem-dialog [type=submit]');
         const status = page.locator('#problem-dialog [role=status]');
@@ -90,9 +104,9 @@ async function verify() {
         await page.click('#problem-dialog [type=submit]');
         await status.filter({hasText:'Report sent'}).waitFor({timeout:4000});
         assert.equal(await input.inputValue(), '');
-        assert.equal(events.length, 6);
-        assert.doesNotMatch(events[4], /secret-name|privateToken|breadcrumbs/);
-        const feedback = JSON.parse(events[4].split('\n')[2]);
+        assert.equal(events.length, 7);
+        assert.doesNotMatch(events[5], /secret-name|privateToken|breadcrumbs/);
+        const feedback = JSON.parse(events[5].split('\n')[2]);
         assert.equal(feedback.contexts.feedback.message, 'Test audio issue');
         assert.equal(feedback.environment, environment);
         assert.equal(feedback.release, 'mantice@abcdef123');

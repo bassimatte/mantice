@@ -88,7 +88,7 @@ function randomUnit(seed, index) {
   return ((value ^ (value >>> 16)) >>> 0) / 0xFFFFFFFF;
 }
 
-function smoothRandom(phase, seed) {
+export function smoothRandom(phase, seed) {
   const index = Math.floor(phase);
   const ease = 0.5 - 0.5 * Math.cos(Math.PI * (phase - index));
   const start = randomUnit(seed, index);
@@ -157,7 +157,9 @@ export function createWavetableOscillator(cfg, initial, rate) {
     else if (cfg.wavetable_scan_mode === "sine") curve = 0.5 - 0.5 * Math.cos(TAU * wrapped);
     const tremor = (2 * smoothRandom(time * cfg.wavetable_tremor_rate, tremorSeed) - 1)
       * cfg.wavetable_tremor_amount;
-    const position = f32(Math.max(low, Math.min(high, low + (high - low) * curve + tremor)));
+    const center = cfg.wavetable_scan_mode === "static"
+      ? cfg.wavetable_position * maxFrame : low + (high - low) * curve;
+    const position = f32(Math.max(low, Math.min(high, center + tremor)));
     const first = Math.floor(position);
     const next = Math.min(first + 1, maxFrame);
     const frameMix = position - first;

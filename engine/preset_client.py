@@ -465,90 +465,128 @@ def _valid_browser_curves(curves, ranges):
     return True
 
 
-def browser_custom_config(params, samples_dir, pitch_cache):
-    """Validate untrusted presets before allocating oscillators or decoding assets."""
-    if not isinstance(params.get("layers"), list) or not 1 <= len(params["layers"]) <= 12:
-        return None
-    preset = _ui_params_to_preset(params)
-    for key in ("shimmer", "flanger"):
-        if not 0 <= float(params.get(key, {}).get("wet", 0)) <= 1:
-            return None
+def _browser_validation(params, preset, samples_dir):
+    """Return a fixed field and rule pair. Never echo untrusted keys or values."""
+    for name in ("shimmer", "flanger"):
+        if not 0 <= float(params.get(name, {}).get("wet", 0)) <= 1:
+            return name + "_wet", "range"
     shimmer = preset["shimmer"]
-    if shimmer and not (-48 <= shimmer["pitch_semitones"] <= 48 and 0 <= shimmer["feedback"] <= 0.95):
-        return None
+    if shimmer:
+        if not -48 <= shimmer["pitch_semitones"] <= 48:
+            return "shimmer_pitch", "range"
+        if not 0 <= shimmer["feedback"] <= 0.95:
+            return "shimmer_feedback", "range"
     flanger = preset["flanger"]
-    if flanger and not (0 <= flanger["rate"] <= 20 and 0 <= flanger["depth"] <= 1
-                        and abs(flanger["feedback"]) < 1):
-        return None
-    if (not 0 < preset["duration"] <= 86400
-            or not 0 <= preset["saturation"] <= 1):
-        return None
+    if flanger:
+        if not 0 <= flanger["rate"] <= 20:
+            return "flanger_rate", "range"
+        if not 0 <= flanger["depth"] <= 1:
+            return "flanger_depth", "range"
+        if not abs(flanger["feedback"]) < 1:
+            return "flanger_feedback", "range"
+    if not 0 < preset["duration"] <= 86400:
+        return "duration", "range"
+    if not 0 <= preset["saturation"] <= 1:
+        return "saturation", "range"
     comp = preset["master"]["comp"]
-    if not (1 <= comp["ratio"] <= 20 and 0 < comp["attack_ms"] <= 500
-            and 0 < comp["release_ms"] <= 2000 and -60 <= preset["master"]["output_gain_db"] <= 12):
-        return None
+    if not 1 <= comp["ratio"] <= 20:
+        return "comp_ratio", "range"
+    if not 0 < comp["attack_ms"] <= 500:
+        return "comp_attack_ms", "range"
+    if not 0 < comp["release_ms"] <= 2000:
+        return "comp_release_ms", "range"
+    if not -60 <= preset["master"]["output_gain_db"] <= 12:
+        return "output_gain_db", "range"
     reverb = preset["reverb"]
-    if reverb and (reverb.get("space") not in {"hall", "plate", "cathedral", "infinite", "cave"}
-                   or not 0 <= reverb["mix"] <= 1 or not 0 < reverb["decay_trim"] <= 1):
-        return None
-    if not _valid_browser_curves(preset["automation"], _GLOBAL_CURVES):
-        return None
+    if reverb:
+        if reverb.get("space") not in {"hall", "plate", "cathedral", "infinite", "cave"}:
+            return "reverb_space", "choice"
+        if not 0 <= reverb["mix"] <= 1:
+            return "reverb_mix", "range"
+        if not 0 < reverb["decay_trim"] <= 1:
+            return "reverb_decay_trim", "range"
+    for obj, ranges in [(preset, _GLOBAL_CURVES)] + [(item, _LAYER_CURVES) for item in preset["layers"]]:
+        curves = obj["automation"]
+        if not isinstance(curves, dict):
+            return "automation", "curve"
+        for key, curve in curves.items():
+            if not _valid_browser_curves({key: curve}, ranges):
+                return key if key in ranges else "automation", "curve"
     for layer in preset["layers"]:
-        if not (0 <= layer["phaser_wet"] <= 1 and 0 <= layer["distortion_drive"] <= 5):
-            return None
-        if layer["distortion_type"] not in {"hard", "soft"}:
-            return None
-        if layer["phaser_wet"] and not (
-                2 <= layer["phaser_stages"] <= 12 and 0 <= layer["phaser_rate"] <= 20
-                and 0 <= layer["phaser_depth"] <= 1 and 20 <= layer["phaser_center_hz"] <= 20000
-                and abs(layer["phaser_feedback"]) <= 0.95):
-            return None
-        if not _valid_browser_curves(layer["automation"], _LAYER_CURVES):
-            return None
-        if not (1 <= layer["voices"] <= 64 and 1 <= layer["harmonics"] <= 16
-                and 1 <= layer["root"] <= 20000 and 0 <= layer["chorus_depth"] <= 0.1
-                and 1 <= layer["chorus_voices"] <= 12 and abs(layer["flanger_feedback"]) < 1
-                and 20 <= layer["filter_cutoff"] <= 20000 and -60 <= layer["volume_db"] <= 6
-                and 0 <= layer["filter_lfo_depth"] <= 1 and 0 <= layer["filter_lfo_rate"] <= 4
-                and -1 <= layer["pan"] <= 1 and 0 <= layer["width"] <= 2):
-            return None
-        if (layer["waveform"] not in {"saw", "triangle", "square"}
-                or layer["filter_type"] not in {"off", "lp", "lowpass", "hp", "bp", "comb", "formant"}
-                or layer["filter_lfo_shape"] not in {"sine", "triangle", "square"}):
-            return None
-        for ratios in (layer["ratios"], layer["fm_ratios"]):
-            if not isinstance(ratios, list) or not 1 <= len(ratios) <= 64 or not all(
-                    isinstance(r, (int, float)) and 0 < r <= 128 for r in ratios):
-                return None
         kind = layer["type"]
+        limits = {
+            "phaser_wet": (0, 1), "distortion_drive": (0, 5),
+            "voices": (1, 12 if kind == "wavetable" else 64), "harmonics": (1, 16),
+            "root": (1, 20000), "chorus_depth": (0, 0.1), "chorus_voices": (1, 12),
+            "filter_cutoff": (20, 20000), "volume_db": (-60, 6), "filter_lfo_depth": (0, 1),
+            "filter_lfo_rate": (0, 5), "pan": (-1, 1), "width": (0, 2),
+        }
+        choices = {
+            "distortion_type": ("soft", "hard"), "waveform": ("saw", "triangle", "square"),
+            "filter_type": ("off", "lp", "lowpass", "hp", "bp", "comb", "formant"),
+            "filter_lfo_shape": ("sine", "triangle", "square", "random"),
+        }
+        if layer["filter_type"] == "formant":
+            choices["filter_vowel"] = ("a", "e", "i", "o", "u")
+        if layer["phaser_wet"]:
+            limits.update(phaser_stages=(2, 12), phaser_rate=(0, 20), phaser_depth=(0, 1),
+                          phaser_center_hz=(20, 20000), phaser_feedback=(-0.95, 0.95))
+        if not abs(layer["flanger_feedback"]) < 1:
+            return "flanger_feedback", "range"
+        for key in ("ratios", "fm_ratios"):
+            ratios = layer[key]
+            if not isinstance(ratios, list) or not 1 <= len(ratios) <= 64 or not all(
+                    type(r) in (int, float) and 0 < r <= 128 for r in ratios):
+                return key, "range"
         if kind == "granular":
-            if not (0.1 <= layer["density"] <= 200 and 1 <= layer["grain_size"] <= 2000
-                    and 0 <= layer["pitch_spread"] <= 24 and abs(layer["pitch_semitones"]) <= 48
-                    and layer["position_mode"] in {"linear", "random"}
-                    and layer["pitch_mode"] in {"resample", "stretch", "energetic"}
-                    and layer["envelope"] in {"hann", "triangle", "trapezoid"}):
-                return None
-            source = layer["source"]
+            limits.update(density=(0.1, 200), grain_size=(1, 2000), pitch_spread=(0, 24),
+                          pitch_semitones=(-48, 48))
+            choices.update(position_mode=("linear", "random"), pitch_mode=("resample", "stretch", "energetic"),
+                           envelope=("hann", "triangle", "trapezoid"))
         elif kind == "wavetable":
-            if (layer["wavetable_frame_size"] not in {256, 512, 1024, 2048, 4096}
-                    or layer["voices"] > 12 or not 0 <= layer["wavetable_scan_start"] <= layer["wavetable_scan_end"] <= 1
-                    or layer["wavetable_scan_mode"] not in {"pingpong", "sine", "forward", "reverse", "smooth_random"}):
-                return None
-            source = layer["wavetable_source"]
-        elif kind in {"fm", "subtractive"}:
-            continue
-        else:
-            return None
-        if not re.fullmatch(r"[\w-]+(?:/[\w.-]+)*\.(ogg|wav|flac|mp3)", source) or ".." in source:
-            return None
-        asset = (samples_dir / source).resolve()
-        if not asset.is_relative_to(samples_dir.resolve()) or (kind == "wavetable" and not asset.is_file()):
-            return None
+            choices.update(wavetable_frame_size=(256, 512, 1024, 2048, 4096),
+                           wavetable_scan_mode=("static", "pingpong", "sine", "forward", "reverse", "smooth_random"))
+            if not 0 <= layer["wavetable_scan_start"] <= layer["wavetable_scan_end"] <= 1:
+                return "wavetable_scan_start", "scan_bounds"
+        elif kind == "fm":
+            choices["band"] = ("sub", "mid", "high")
+        elif kind != "subtractive":
+            return "type", "choice"
+        for key, (low, high) in limits.items():
+            if not low <= layer[key] <= high:
+                return key, "range"
+        for key, values in choices.items():
+            if layer[key] not in values:
+                return key, "choice"
+        if kind in {"granular", "wavetable"}:
+            key = "source" if kind == "granular" else "wavetable_source"
+            source = layer[key]
+            if not re.fullmatch(r"[\w-]+(?:/[\w.-]+)*\.(ogg|wav|flac|mp3)", source) or ".." in source:
+                return key, "asset"
+            asset = (samples_dir / source).resolve()
+            if not asset.is_relative_to(samples_dir.resolve()) or (kind == "wavetable" and not asset.is_file()):
+                return key, "asset"
+
+
+def browser_config_response(params, samples_dir, pitch_cache):
+    """Shared response contract for Pages and FastAPI."""
+    try:
+        if not isinstance(params.get("layers"), list) or not 1 <= len(params["layers"]) <= 12:
+            return {"ok": False, "validation": {"field": "layers", "rule": "count"}}
+        preset = _ui_params_to_preset(params)
+        issue = _browser_validation(params, preset, samples_dir)
+    except (AttributeError, ArithmeticError, KeyError, TypeError, ValueError):
+        issue = ("preset", "malformed")
+    if issue:
+        return {"ok": False, "validation": {"field": issue[0], "rule": issue[1]}}
     config = browser_coefficients(preset, samples_dir, pitch_cache)
     if config:
-        # Walk centers can be on a boundary. Clamp the generated samples in JS.
         config["initial"]["curveLimits"] = {**_GLOBAL_CURVES, **_LAYER_CURVES}
-    return config
+    return {"ok": config is not None, "browser_live": config}
+
+
+def browser_custom_config(params, samples_dir, pitch_cache):
+    return browser_config_response(params, samples_dir, pitch_cache).get("browser_live")
 
 
 def generate_from_request(body):
