@@ -36,7 +36,7 @@ XLSX_PATH = Path("exports/freesound_bulk.xlsx")
 PRESETS_DIR = Path("presets")
 
 # Freesound metadata defaults
-FS_LICENSE = "Creative Commons 0"
+FS_LICENSE = ""  # Rights depend on the material in each render.
 FS_PACK = "Ambient Drones by Mantice"
 # BST category: "m-m" = Music > Music
 FS_BST_CATEGORY = "m-m"
@@ -244,7 +244,7 @@ def main():
     print(f"\n✓ Done! Rendered {len(rows)} files.")
     print(f"  Audio: {OUTPUT_DIR.resolve()}")
     print(f"  XLSX:  {XLSX_PATH.resolve()}")
-    print(f"\nUpload audio files, then use XLSX at: https://freesound.org/home/describe/")
+    print(f"\nReview each recording and fill in the license column before uploading at: https://freesound.org/home/describe/")
 
 
 if __name__ == "__main__":

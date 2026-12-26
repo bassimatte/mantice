@@ -9,3 +9,5 @@ The following wavetables were shared on Freesound by
 - `fm-table_sine-fm-saw-to-mild_designed_phaseplant.wav` — [FM Table: Sine FM Saw to Mild, designed with Phase Plant](https://freesound.org/people/CAT-FOX_ALEX/sounds/859367/)
 
 The two FLAC originals were converted losslessly to mono 24-bit WAV for Mantice's bundled wavetable library. Each file contains 256 frames of 2,048 samples at 44.1 kHz.
+
+For the other renders, shared copies and pending source records see [Mantice audio credits](../../AUDIO-CREDITS.md).

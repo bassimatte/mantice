@@ -6,7 +6,10 @@
     "label": "singing_bowl",
     "duration": 12.514,
     "user": "mttvn",
-    "preview": "https://cdn.freesound.org/previews/535/535950_7033180-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/535/535950_7033180-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/mttvn/sounds/535950/",
+    "sha256": "471333849433930529b83dd58385a9f3454c96393921f0ee018ce5839e2245bf"
   },
   {
     "file": "bowed_glass.ogg",
@@ -15,7 +18,10 @@
     "label": "bowed_glass",
     "duration": 12.5952,
     "user": "robin.kaf",
-    "preview": "https://cdn.freesound.org/previews/711/711891_14988552-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/711/711891_14988552-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/robin.kaf/sounds/711891/",
+    "sha256": "464818e2026d98e2736e1cad8c7563745479c7c06d34933b288b34a6cacce2b5"
   },
   {
     "file": "gong.ogg",
@@ -24,7 +30,10 @@
     "label": "gong",
     "duration": 4.02925,
     "user": "jdagenet",
-    "preview": "https://cdn.freesound.org/previews/395/395422_3336062-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/395/395422_3336062-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/jdagenet/sounds/395422/",
+    "sha256": "1fee4eedbb60945ea04a43bfd2c367436cbb36862ed830a58466c9198ec7b1d7"
   },
   {
     "file": "metal_resonance.ogg",
@@ -33,7 +42,10 @@
     "label": "metal_resonance",
     "duration": 6.32651,
     "user": "AudioPapkin",
-    "preview": "https://cdn.freesound.org/previews/814/814881_8698658-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/814/814881_8698658-hq.ogg",
+    "license": null,
+    "source_url": "https://freesound.org/people/AudioPapkin/sounds/814881/",
+    "sha256": "e2a3a4a8f2620b230d4b411bc206b9d606b1a48d2bf284995825b3243db2a877"
   },
   {
     "file": "wind.ogg",
@@ -42,7 +54,10 @@
     "label": "wind",
     "duration": 9.41656,
     "user": "Mjeno",
-    "preview": "https://cdn.freesound.org/previews/405/405136_3958938-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/405/405136_3958938-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/Mjeno/sounds/405136/",
+    "sha256": "827609f73d9adb5141c438ab0ca266cbaa1c6053a2662cd77cc3ebb42b23158b"
   },
   {
     "file": "water_waves.ogg",
@@ -51,7 +66,10 @@
     "label": "Water Waves",
     "duration": 20.0,
     "user": "skrafft",
-    "preview": "https://cdn.freesound.org/previews/681/681374_13534332-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/681/681374_5752443-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/skrafft/sounds/681374/",
+    "sha256": "7792d1130fff62b07c0e6651dc64069e6c28694e84c7c56795aad2659178674f"
   },
   {
     "file": "water_drops.ogg",
@@ -60,34 +78,47 @@
     "label": "Water Drops",
     "duration": 20.0,
     "user": "ecfike",
-    "preview": "https://cdn.freesound.org/previews/476/476318_9498275-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/476/476318_2337290-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/ecfike/sounds/476318/",
+    "sha256": "a94cfadac87a46d108829d4601bf2dc4ef60493c74ed45ed0ee2ec25dd52bc5e"
   },
   {
     "file": "singing_saw.ogg",
-    "id": null,
-    "name": "singing saw",
+    "id": 271640,
+    "name": "sing 1.aif",
     "label": "singing_saw",
-    "duration": null,
-    "user": "unknown",
-    "preview": ""
+    "duration": 8,
+    "user": "Rgoldkind",
+    "preview": "https://cdn.freesound.org/previews/271/271640_4911779-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/Rgoldkind/sounds/271640/",
+    "sha256": "93e98884225385c76fa2bf00f9653feda1903673591d3c0ea615edb1db95a203"
   },
   {
     "file": "chime.ogg",
-    "id": null,
-    "name": "chime",
+    "id": 162811,
+    "name": "Music Box \"Light Up My Life\".aif",
     "label": "chime",
-    "duration": null,
-    "user": "unknown",
-    "preview": ""
+    "duration": 14.8333,
+    "user": "timgormly",
+    "preview": "https://cdn.freesound.org/previews/162/162811_2578041-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/timgormly/sounds/162811/",
+    "sha256": "b706d36da7811d667652204c5a00c3e5bb9c2cb220764fbce23bcd9859446419",
+    "composition_review": true
   },
   {
     "file": "breath.ogg",
-    "id": null,
-    "name": "breath",
+    "id": 389631,
+    "name": "Huff 2",
     "label": "breath",
-    "duration": null,
-    "user": "unknown",
-    "preview": ""
+    "duration": 2.9,
+    "user": "_stubb",
+    "preview": "https://cdn.freesound.org/previews/389/389631_6068748-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/_stubb/sounds/389631/",
+    "sha256": "1613d7db868dcf2c970e3e8bb77619c392e1d790bba2f4bac3d5964edaee7413"
   },
   {
     "file": "throat_singing.ogg",
@@ -96,17 +127,23 @@
     "label": "throat_singing",
     "duration": 16.03,
     "user": "xpoki",
-    "license": "http://creativecommons.org/licenses/by/3.0/",
-    "preview": "https://cdn.freesound.org/previews/432/432764_5140792-hq.ogg"
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "preview": "https://cdn.freesound.org/previews/432/432764_5140792-hq.ogg",
+    "previous_license": "http://creativecommons.org/licenses/by/3.0/",
+    "source_url": "https://freesound.org/people/xpoki/sounds/432764/",
+    "sha256": "d7eb1fa43f8121159569e14872d217b5795c08d6d67b51fcacd240d10e57da55"
   },
   {
     "file": "rock_scrape.ogg",
     "id": 846434,
-    "name": "Low Stone Rubbing \u2013 Deep Rock Scrape",
+    "name": "Low Stone Rubbing – Deep Rock Scrape",
     "label": "rock_scrape",
     "duration": 9.67989,
     "user": "NikoletB",
-    "preview": "https://cdn.freesound.org/previews/846/846434_1856262-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/846/846434_1856262-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/NikoletB/sounds/846434/",
+    "sha256": "d8c66981d05e9f16b2adf0a9452423bfc71be3571ec4dc9eb0343ce203fa7056"
   },
   {
     "file": "gravel.ogg",
@@ -115,7 +152,10 @@
     "label": "gravel",
     "duration": 17.52,
     "user": "IlMotografo",
-    "preview": "https://cdn.freesound.org/previews/679/679104_12704565-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/679/679104_12704565-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/IlMotografo/sounds/679104/",
+    "sha256": "64bab9e71aa806a6c9a7d295d6e5266f1b58d8a4713de7dfa4b2873e35a056c7"
   },
   {
     "file": "fire_crackle.ogg",
@@ -124,7 +164,10 @@
     "label": "fire_crackle",
     "duration": 11.5963,
     "user": "StevenMyat_",
-    "preview": "https://cdn.freesound.org/previews/676/676385_14682249-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/676/676385_14682249-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/StevenMyat_/sounds/676385/",
+    "sha256": "ed19467e11ee1a09e3e100d0877c2a1ef37066f81e6bc196e8d3616f610f509b"
   },
   {
     "file": "rain.ogg",
@@ -133,7 +176,10 @@
     "label": "rain",
     "duration": 45.1953,
     "user": "pillonoise",
-    "preview": "https://cdn.freesound.org/previews/329/329576_2120176-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/329/329576_2120176-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/pillonoise/sounds/329576/",
+    "sha256": "65c59e39fcdab2bb9b3c511645998adf7a403151618ca78d2fb49c00db61df52"
   },
   {
     "file": "leaf_rustle.ogg",
@@ -142,7 +188,10 @@
     "label": "leaf_rustle",
     "duration": 10.629,
     "user": "happygummy",
-    "preview": "https://cdn.freesound.org/previews/581/581234_13116811-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/581/581234_13116811-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/happygummy/sounds/581234/",
+    "sha256": "2e9639d26a9c1af89e115162a34b32dc2cb4681ed21b2e442ef018b5ea599e60"
   },
   {
     "file": "bubbles.ogg",
@@ -151,7 +200,10 @@
     "label": "bubbles",
     "duration": 2.97098,
     "user": "xUMR",
-    "preview": "https://cdn.freesound.org/previews/478/478653_5953161-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/478/478653_5953161-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/xUMR/sounds/478653/",
+    "sha256": "2bd60efe1451488c1da34e882c63fa00629fcdf02b6de0c241856d6652f8527a"
   },
   {
     "file": "sub_rumble.ogg",
@@ -160,7 +212,10 @@
     "label": "sub_rumble",
     "duration": 2.0,
     "user": "newagesoup",
-    "preview": "https://cdn.freesound.org/previews/338/338869_4067257-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/338/338869_4067257-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/newagesoup/sounds/338869/",
+    "sha256": "5e541687a9d7a2daef3ec7f8c8115e10e0e402f9b9840d59018bd90c19853c03"
   },
   {
     "file": "stick_crack.ogg",
@@ -169,7 +224,10 @@
     "label": "stick_crack",
     "duration": 1.77198,
     "user": "Elements-Library",
-    "preview": "https://cdn.freesound.org/previews/683/683793_14876768-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/683/683793_14876768-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/Elements-Library/sounds/683793/",
+    "sha256": "7b8491b4ac29ace37b49a70e32d800d5e97f4b6307013ff46d395361e9c67854"
   },
   {
     "file": "gears.ogg",
@@ -178,7 +236,10 @@
     "label": "Gears",
     "duration": 13.18,
     "user": "itickets",
-    "preview": "https://cdn.freesound.org/previews/490/490919_9638973-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/490/490919_9638973-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/itickets/sounds/490919/",
+    "sha256": "9cc190c8600143774a8827a2fa6f91e4f7f3dabfa6cfd13b69fcd599bf8f928c"
   },
   {
     "file": "ice.ogg",
@@ -187,7 +248,10 @@
     "label": "Ice",
     "duration": 20.0,
     "user": "northern87",
-    "preview": "https://cdn.freesound.org/previews/369/369982_1196518-hq.ogg"
+    "preview": "https://cdn.freesound.org/previews/369/369982_1196518-hq.ogg",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/northern87/sounds/369982/",
+    "sha256": "a3bae5dfa0812373b7a2dfdd043f933618bfe5d332ab837f7d14a402e9c1d46f"
   },
   {
     "file": "alien_mountains.wav",
@@ -196,7 +260,10 @@
     "label": "Alien Mountains",
     "duration": 39.5,
     "user": "simonus18",
-    "preview": ""
+    "preview": "",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "source_url": "https://freesound.org/people/simonus18/sounds/744161/",
+    "sha256": "1effdbb1a4e98734825c062eee6841c5cbcb370b55c2639f6b8740c22a3310d3"
   },
   {
     "file": "washing_machine.wav",
@@ -205,8 +272,11 @@
     "label": "Washing Machine",
     "duration": 13.46,
     "user": "bassimat",
-    "license": "http://creativecommons.org/licenses/by/4.0/",
-    "preview": "https://cdn.freesound.org/previews/824/824247_hq.ogg"
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "preview": "https://cdn.freesound.org/previews/824/824247_15636277-hq.ogg",
+    "previous_license": "http://creativecommons.org/licenses/by/4.0/",
+    "source_url": "https://freesound.org/people/bassimat/sounds/824247/",
+    "sha256": "c8c9ab1849c68dee8058d3f530bcd1d19dd8bbb44429d79c01e660d57d0fd862"
   },
   {
     "file": "rice_grains.wav",
@@ -215,7 +285,10 @@
     "label": "Rice Grains",
     "duration": 7.39,
     "user": "bassimat",
-    "license": "http://creativecommons.org/licenses/by/4.0/",
-    "preview": "https://cdn.freesound.org/previews/823/823855_hq.ogg"
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "preview": "https://cdn.freesound.org/previews/823/823855_15636277-hq.ogg",
+    "previous_license": "http://creativecommons.org/licenses/by/4.0/",
+    "source_url": "https://freesound.org/people/bassimat/sounds/823855/",
+    "sha256": "105667d91368841cbb7414dd210620d48f1ce5d81ab540f82b4b9e70830b4692"
   }
 ]
