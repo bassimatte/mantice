@@ -18,11 +18,13 @@ request
 
 let ready;
 self.onmessage = async ({data:{id,path,body,assets}}) => {
+  let reason = "worker_start";
   try {
     ready ??= start();
     const request = await ready;
+    reason = "worker_runtime";
     self.postMessage({id, result:JSON.parse(request(path, body, assets))});
   } catch (error) {
-    self.postMessage({id, fatal:true, result:{ok:false,error:error.message}});
+    self.postMessage({id, fatal:true, result:{ok:false,reason,error:error.message}});
   }
 };

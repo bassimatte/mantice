@@ -11,22 +11,24 @@ let worker;
 let counter = 0;
 const pending = new Map();
 
-function fail(error) {
+function fail(current, error, reason) {
+  if (current !== worker) return;
   worker?.terminate();
   worker = undefined;
   for (const {resolve, timer} of pending.values()) {
     clearTimeout(timer);
-    resolve({ok:false, error});
+    resolve({ok:false, error, reason});
   }
   pending.clear();
 }
 
 function runtime() {
   if (worker) return worker;
-  worker = new Worker(new URL("./pages-preset-worker.mjs", import.meta.url), {type:"module"});
-  worker.onerror = () => fail("Could not start the browser preset engine.");
+  const current = worker = new Worker(new URL("./pages-preset-worker.mjs", import.meta.url), {type:"module"});
+  worker.onerror = () => fail(current, "Could not start the browser preset engine.", "worker_start");
+  worker.onmessageerror = () => fail(current, "Invalid preset engine response.", "worker_runtime");
   worker.onmessage = ({data:{id,result,fatal}}) => {
-    if (fatal) return fail(result.error);
+    if (fatal) return fail(current, result.error, result.reason);
     const request = pending.get(id);
     if (!request) return;
     clearTimeout(request.timer);
@@ -57,11 +59,13 @@ export async function requestPreset(path, body) {
   return new Promise(resolve => {
     try {
       const current = runtime();
-      const timer = setTimeout(() => fail("The browser preset engine took too long to respond. Try again."), 45000);
+      const timer = setTimeout(() => fail(current, "The browser preset engine took too long to respond. Try again.", "config_timeout"), 45000);
       pending.set(id, {resolve,timer});
       current.postMessage({id,path,body:body || "{}",assets:JSON.stringify(assets)});
     } catch (error) {
-      resolve({ok:false,error:error.message});
+      clearTimeout(pending.get(id)?.timer);
+      pending.delete(id);
+      resolve({ok:false,reason:"worker_start",error:error.message});
     }
   });
 }

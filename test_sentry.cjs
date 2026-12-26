@@ -37,8 +37,8 @@ async function verify() {
       await page.waitForFunction(() => document.getElementById('app-version-link').textContent === 'abcdef1');
       await page.route('**/browser-audio/test.mjs*', route => route.fulfill({contentType:'application/javascript', body:`
         errorMonitor.report('export', new DOMException('cancel','AbortError'));
-        errorMonitor.report('playback', new Error('secret-name'), 'config');
-        errorMonitor.report('export', new Error('secret-name'), 'secret-name');
+        errorMonitor.report('playback', new Error('secret-name'), 'worker_start', 'layer_count');
+        errorMonitor.report('export', new Error('secret-name'), 'secret-name', 'secret-name');
         setTimeout(() => { throw new TypeError('secret-name'); }, 0);
         Promise.reject(new Error('secret-name'));
       `}));
@@ -58,7 +58,8 @@ async function verify() {
         assert.ok(['uncaught','rejection','export','playback'].includes(event.tags.workflow));
         assert.ok(event.exception.values[0].stacktrace.frames.some(f =>
           f.filename === '/browser-audio/test.mjs' && f.lineno));
-        assert.equal(event.tags.playback_reason, event.tags.workflow === 'playback' ? 'config' : undefined);
+        assert.equal(event.tags.playback_reason, event.tags.workflow === 'playback' ? 'worker_start' : undefined);
+        assert.equal(event.tags.config_operation, event.tags.workflow === 'playback' ? 'layer_count' : undefined);
         assert.ok(!event.user && !event.request);
       }
       assert.equal(await page.locator('#btn-problem').evaluate(el => el.style.display !== 'none'), mode === 'enabled');

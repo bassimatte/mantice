@@ -80,13 +80,14 @@ async function verify() {
       liveReload();
     });
     await page.waitForFunction(() => $('status').textContent.includes('Unsupported'));
-    await page.waitForFunction(c => c.state === 'closed' && !browserSession, previous);
+    await page.waitForFunction(c => browserSession?.context === c && c.state === 'running' &&
+      $('status').textContent.includes('Previous sound'), previous);
     assert.equal(await page.evaluate(() => currentSeed), 719);
     assert.equal(await page.locator('#playback-engine').count(), 0);
     await page.evaluate(() => stopAudio());
     assert.equal(streams, 0);
     assert.deepEqual(errors, []);
-    console.log('Out-of-range phaser edit stopped locally');
+    console.log('Out-of-range phaser edit preserved the working voice');
   } finally { await browser.close(); }
 }
 verify().catch(error => { console.error(error); process.exitCode = 1; });
