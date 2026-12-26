@@ -29,14 +29,14 @@ async function verify() {
     }, value);
     const settled = async () => {
       await page.waitForFunction(() => browserSession?.started &&
-        browserSession.voice.key === browserVoicePlan(collectParams()).key, null, {timeout: 6000});
+        browserSession.voice.key === currentBrowserPlan(collectParams()).key, null, {timeout: 6000});
     };
     await load('Simple Drone');
     await page.evaluate(() => doPreview({seed: 321}));
     await settled();
     await page.locator('#lp-filter_type').selectOption('hp', {force: true});
     await settled();
-    assert.ok(await page.evaluate(() => browserVoicePlan(collectParams()).config === null));
+    assert.equal(await page.evaluate(() => currentBrowserPlan(collectParams()).mix[0].filter_type), 'hp');
     await page.evaluate(() => stopAudio());
     await load('Simple Drone');
     await slider('lp-root', 90);
@@ -53,7 +53,13 @@ async function verify() {
         analyser.fftSize = 16384;
         analyser.smoothingTimeConstant = 0;
         spectrumAnalyser.connect(analyser);
-        await new Promise(resolve => setTimeout(resolve, 650));
+        // Measure after the old voice fades out and the FFT contains only the new pitch.
+        const end = analyser.context.currentTime + Number($('live-xfade').value) +
+          analyser.fftSize / analyser.context.sampleRate;
+        const deadline = performance.now() + 10000;
+        while (analyser.context.currentTime < end && performance.now() < deadline) {
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
         const bins = new Float32Array(analyser.frequencyBinCount);
         analyser.getFloatFrequencyData(bins);
         spectrumAnalyser.disconnect(analyser);

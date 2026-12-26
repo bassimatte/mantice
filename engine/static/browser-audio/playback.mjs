@@ -168,8 +168,8 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
     slot.voice?.stop();
     slot.output.disconnect();
   }
-  function failed(slot, error) {
-    if (active(slot) && (slot === pending || slot === current)) callbacks.failed(error);
+  function failed(slot, error, reason) {
+    if (active(slot) && (slot === pending || slot === current)) callbacks.failed(error, reason);
   }
   function ready(slot) {
     if (!active(slot) || pending !== slot) return;
@@ -202,13 +202,13 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
         layerMix: () => slot.mix,
         meters: peaks => { if (active(slot) && current === slot) callbacks.meters?.(peaks); },
         started: () => ready(slot),
-        failed: () => failed(slot),
+        failed: () => failed(slot, undefined, "processor"),
       }, seed, config, cache, oversampledDrive, variants, slot.damping);
       if (!active(slot)) {
         slot.voice?.stop();
         return;
       }
-      slot.timer = setTimeout(() => failed(slot), 2000);
+      slot.timer = setTimeout(() => failed(slot, undefined, "timeout"), 2000);
     } catch (error) {
       if (active(slot)) console.warn("Browser Audio update failed", error);
       failed(slot, error);
@@ -218,7 +218,7 @@ export function createEditableVoice(context, presetId, destination, callbacks, r
     get seed() { return seed; },
     get key() { return current?.key; },
     update(plan) {
-      if (!plan) return callbacks.failed();
+      if (!plan) return callbacks.failed(undefined, "config");
       if (pending && pending.key !== plan.key) {
         dispose(pending);
         pending = null;
