@@ -26,6 +26,7 @@ import yaml
 
 os.environ["MANTICE_PAGES_BUILD"] = "1"
 from engine import web_server as server
+from scripts.build_sample_fallbacks import build_fallbacks
 
 
 def tracked(pattern: str) -> list[Path]:
@@ -156,6 +157,7 @@ def build(out: Path, share_origin: str, branch: str) -> None:
     for path in tracked("samples"):
         if path.suffix in {".wav", ".ogg", ".flac", ".mp3"} and "freesound_cache" not in path.parts:
             copy_file(path, out / path.relative_to(ROOT))
+    build_fallbacks(out / "samples", out / "browser-audio/pcm")
     for space in ("plate", "hall", "cave", "cathedral", "infinite"):
         copy_file(ROOT / "engine/impulse_responses" / f"{space}.wav", data / "impulse" / f"{space}.wav")
 

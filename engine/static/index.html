@@ -3713,6 +3713,19 @@ const errorMonitor = (() => {
         tags.config_operation = operation;
       }
       if (kind === 'playback' && typeof reason === 'string' && Object.hasOwn(playbackFailures, reason)) tags.playback_reason = reason;
+      if (kind === 'playback' || kind === 'journey-playback') {
+        if (['EncodingError','NotSupportedError','InvalidStateError','NotAllowedError','DataCloneError',
+             'SecurityError','NetworkError','OperationError','QuotaExceededError','IndexSizeError',
+             'InvalidAccessError','UnknownError','TypeError','RangeError','Error'].includes(error?.name)) {
+          tags.audio_exception = error.name;
+        }
+        const stages = ['sample_load','sample_decode','pcm_fetch','pcm_decode','wavetable_load',
+          'impulse_load','impulse_decode','impulse_resample','worklet_load','worklet_create',
+          'voice_connect','journey_worker','journey_config','journey_asset','journey_schedule'];
+        if (stages.includes(error?.audioStage)) tags.audio_stage = error.audioStage;
+        else if (kind === 'journey-playback') tags.audio_stage = isStreaming ? 'journey_run' : 'journey_start';
+        tags.audio_phase = (kind === 'journey-playback' ? isStreaming : browserSession?.started) ? 'playing' : 'starting';
+      }
       try {
         const layers = currentParams?.layers || [];
         tags.source = ['official','community','local','gallery','generator','mutation','journey']
@@ -3724,6 +3737,14 @@ const errorMonitor = (() => {
           .concat(['shimmer','flanger'].filter(key => currentParams?.[key]?.wet > 0),
             ['phaser_wet','distortion_drive','chorus_mix','flanger_wet']
               .filter(key => layers.some(l => l[key] > 0))).join(',');
+        if (kind === 'journey-playback') {
+          // The editor can still show a different preset while a step loads.
+          tags.source = 'journey';
+          delete tags.effects;
+          delete tags.automation;
+          tags.synthesis = ['fm','subtractive','wavetable','granular']
+            .filter(type => Array.isArray(error?.stepTypes) && error.stepTypes.includes(type)).join(',') || 'unknown';
+        }
         tags.rate = String(browserSession?.context.sampleRate || streamingCtx?.sampleRate || 0);
       } catch {} // Startup may precede editor initialization.
       const event = [error instanceof Error ? error : new Error(kind), tags];
@@ -7705,7 +7726,8 @@ async function _loadWaveform(source) {
       buf = await resp.arrayBuffer();
     }
     const decoder = new OfflineAudioContext(1,1,44100);
-    const decoded = await decoder.decodeAudioData(buf);
+    const {decodeSample} = await import('./browser-audio/audio-decode.mjs');
+    const decoded = await decodeSample(decoder, buf, source);
     // Downsample to 512 points for drawing
     const raw = decoded.getChannelData(0);
     const pts = 512;

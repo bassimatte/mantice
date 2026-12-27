@@ -1,5 +1,6 @@
 /* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
  * https://github.com/bassimatte/mantice/blob/main/LICENSE */
+import { audioFailure } from "./audio-decode.mjs";
 import { assetUrl } from "./asset-url.mjs";
 import { prepareCatalog } from "./catalog.mjs";
 import { prepareLiveImpulse, matchImpulseRate } from "./playback.mjs";
@@ -62,7 +63,9 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
   const rate = context?.sampleRate ?? 48000;
   const {spans, frames} = timeline(payload.steps, payload.loop, rate);
   signal.throwIfAborted();
-  const worker = new Worker(new URL("./journey-worker.mjs", import.meta.url), {type: "module"});
+  let worker;
+  try { worker = new Worker(new URL("./journey-worker.mjs", import.meta.url), {type: "module"}); }
+  catch (error) { throw audioFailure(error, "journey_worker"); }
   const impulses = new Map();
   let stopped = false;
   let releaseIntro;
@@ -74,7 +77,7 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
     const decayCurve = config.preset.automation?.reverb_decay_trim?.enabled;
     const key = reverb?.enabled && JSON.stringify([reverb.space, reverb.decay_trim, Boolean(decayCurve)]);
     if (key && !impulses.has(key)) impulses.set(key, impulseFor(
-      decayCurve ? {...reverb, decay_trim: 1} : reverb, rate, signal));
+      decayCurve ? {...reverb, decay_trim: 1} : reverb, rate, signal).catch(error => { throw audioFailure(error, "impulse_load"); }));
     const [{snapshot, state}, impulse] = await Promise.all([
       prepareCatalog(config, payload.seed, rate), key ? impulses.get(key) : null,
     ]);
@@ -94,7 +97,8 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
       await Promise.all([lane(), lane(), lane()]);
     }
     await batch(async index => {
-      configs[index] = await resolveStep(steps[index]);
+      try { configs[index] = await resolveStep(steps[index]); }
+      catch (error) { throw audioFailure(error, "journey_config"); }
       if (!configs[index].config) throw Error("Unsupported journey step");
     });
     if (stopped) return;
@@ -104,7 +108,13 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
       // Short holds and initial crossfades need both voices immediately.
       if (intro && index > 0) await intro;
       if (stopped) return;
-      const asset = await prepare(configs[index]);
+      let asset;
+      try { asset = await prepare(configs[index]); }
+      catch (error) {
+        const failure = audioFailure(error, "journey_asset");
+        failure.stepTypes = configs[index].config.preset.layers.map(layer => layer.type);
+        throw failure;
+      }
       if (stopped) return;
       if (context) worker.postMessage({index, asset});
       else assets[index] = asset;
@@ -116,8 +126,9 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
     return await new Promise((resolve, reject) => {
       abort = () => reject(signal.reason);
       signal.addEventListener("abort", abort, {once:true});
-      worker.onerror = event => reject(Error(event.message || "Journey worker failed"));
-      worker.onmessageerror = () => reject(Error("Unreadable journey block"));
+      const workerFailed = message => reject(audioFailure(Error(message), "journey_worker"));
+      worker.onerror = event => workerFailed(event.message || "Journey worker failed");
+      worker.onmessageerror = () => workerFailed("Unreadable journey block");
       let position = 0, queued = 0, origin, step = -1;
       const limit = payload.preview ? Math.min(frames, 60 * rate) : frames;
       function highlight() {
@@ -138,7 +149,11 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
           timer = setInterval(highlight, 50);
           callbacks.started();
         }
-        if (origin + position / rate < context.currentTime) throw Error("Journey buffer underrun");
+        // A late sample or a suspended tab can exhaust the queue. Resume at
+        // the next unplayed frame instead of dropping the rest of the Journey.
+        if (origin + position / rate < context.currentTime) {
+          origin = context.currentTime + 0.085 - position / rate;
+        }
         source.start(origin + position / rate);
         position += length;
         queued++;
@@ -149,7 +164,7 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
         const final = position === limit;
         source.onended = () => {
           source.disconnect();
-          if (signal.aborted) return;
+          if (stopped || signal.aborted) return;
           if (final) resolve();
           else if (queued-- === 10 && position < limit) worker.postMessage({});
         };
@@ -157,12 +172,12 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
       }
       worker.onmessage = ({data}) => {
         try {
-          if (data.error) reject(Error(data.error));
+          if (data.error) workerFailed(data.error);
           else if (data.wav) resolve(data.wav);
           else if (data.channels) schedule(data.channels);
-          else if (data.done) reject(Error("Incomplete journey"));
+          else if (data.done) workerFailed("Incomplete journey");
           else callbacks.progress(data.percent);
-        } catch (error) { reject(error); }
+        } catch (error) { reject(audioFailure(error, "journey_schedule")); }
       };
       load().catch(reject);
     });

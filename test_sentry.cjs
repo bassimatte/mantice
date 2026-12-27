@@ -41,7 +41,7 @@ async function verify() {
         }
         if (url.hostname === 'o1.ingest.sentry.io') {
           if (request.method() === 'POST') events.push(request.postData());
-          return route.fulfill({status:events.length === 6 ? 503 : 200, json:{}, headers:{'Access-Control-Allow-Origin':'*'}});
+          return route.fulfill({status:events.length === 7 ? 503 : 200, json:{}, headers:{'Access-Control-Allow-Origin':'*'}});
         }
         return route.abort();
       });
@@ -51,7 +51,10 @@ async function verify() {
         errorMonitor.report('export', new DOMException('cancel','AbortError'));
         for (let i=0; i<2; i++) errorMonitor.report('playback', undefined, 'config', 'edit',
           {field:'filter_lfo_shape',rule:'choice',value:'secret-name'});
-        errorMonitor.report('playback', new Error('secret-name'), 'worker_start', 'layer_count',
+        errorMonitor.report('journey-playback', Object.assign(new DOMException('secret-name','EncodingError'),
+          {audioStage:'pcm_decode', stepTypes:['fm','secret-name','granular']}));
+        errorMonitor.report('playback', Object.assign(new Error('secret-name'),
+          {name:'secret-name', audioStage:'secret-name'}), 'worker_start', 'layer_count',
           {field:'secret-name',rule:'secret-name'});
         errorMonitor.report('export', new Error('secret-name'), 'secret-name', 'secret-name');
         setTimeout(() => { throw new TypeError('secret-name'); }, 0);
@@ -64,7 +67,7 @@ async function verify() {
       }
       await page.waitForTimeout(300);
       assert.equal(loads, enabled ? 1 : 0);
-      assert.equal(events.length, enabled ? 5 : 0);
+      assert.equal(events.length, enabled ? 6 : 0);
       assert.equal(events.filter(body => JSON.parse(body.split('\n')[2]).level === 'warning').length,
         events.length ? 1 : 0);
       for (const body of events) {
@@ -82,6 +85,15 @@ async function verify() {
           continue;
         }
         assert.deepEqual(event.fingerprint, pages ? ['{{ default }}', 'production'] : undefined);
+        if (event.tags.workflow === 'journey-playback') {
+          assert.equal(event.tags.audio_exception,'EncodingError');
+          assert.equal(event.tags.audio_stage,'pcm_decode');
+          assert.equal(event.tags.audio_phase,'starting');
+          assert.equal(event.tags.synthesis,'fm,granular');
+          assert.equal(event.tags.source,'journey');
+          assert.ok(!event.tags.effects && !event.user && !event.request);
+          continue;
+        }
         assert.ok(['uncaught','rejection','export','playback'].includes(event.tags.workflow));
         assert.ok(event.exception.values[0].stacktrace.frames.some(f =>
           f.filename === (pages ? '/mantice' : '') + '/browser-audio/test.mjs' && f.lineno));
@@ -95,7 +107,7 @@ async function verify() {
         const input = page.locator('#problem-dialog textarea');
         await input.fill('   ');
         await page.click('#problem-dialog [type=submit]');
-        assert.equal(events.length, 5);
+        assert.equal(events.length, 6);
         await input.fill('Test audio issue');
         await page.click('#problem-dialog [type=submit]');
         const status = page.locator('#problem-dialog [role=status]');
@@ -104,9 +116,9 @@ async function verify() {
         await page.click('#problem-dialog [type=submit]');
         await status.filter({hasText:'Report sent'}).waitFor({timeout:4000});
         assert.equal(await input.inputValue(), '');
-        assert.equal(events.length, 7);
-        assert.doesNotMatch(events[5], /secret-name|privateToken|breadcrumbs/);
-        const feedback = JSON.parse(events[5].split('\n')[2]);
+        assert.equal(events.length, 8);
+        assert.doesNotMatch(events[6], /secret-name|privateToken|breadcrumbs/);
+        const feedback = JSON.parse(events[6].split('\n')[2]);
         assert.equal(feedback.contexts.feedback.message, 'Test audio issue');
         assert.equal(feedback.environment, environment);
         assert.equal(feedback.release, 'mantice@abcdef123');

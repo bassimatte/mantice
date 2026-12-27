@@ -1,5 +1,6 @@
 /* Mantice | Copyright © 2026 Matteo Bassi (bassimat) | Bassimat Software License
  * https://github.com/bassimatte/mantice/blob/main/LICENSE */
+import { audioFailure } from "./audio-decode.mjs";
 import { dampLateImpulse } from "./dsp-trials.mjs";
 import { earlyImpulse } from "./effects.mjs";
 import { assetUrl } from "./asset-url.mjs";
@@ -22,7 +23,8 @@ const workletUrl = new URL("./simple-drone-worklet.mjs", import.meta.url);
 
 export async function prepareLiveImpulse(wav, trim) {
   const decoder = new OfflineAudioContext(2, 1, 44100);
-  const decoded = await decoder.decodeAudioData(wav);
+  const decoded = await decoder.decodeAudioData(wav)
+    .catch(error => { throw audioFailure(error, "impulse_decode"); });
   if (!(trim > 0 && trim < 1)) return decoded;
   const frames = Math.floor(decoded.length * trim);
   const buffer = decoder.createBuffer(decoded.numberOfChannels, frames, decoded.sampleRate);
@@ -54,7 +56,7 @@ export async function matchImpulseRate(context, impulse) {
   source.buffer = impulse;
   source.connect(render.destination);
   source.start();
-  return render.startRendering();
+  return render.startRendering().catch(error => { throw audioFailure(error, "impulse_resample"); });
 }
 
 export function connectVoice(context, node, output, impulse, reverb, wetRmsGain, curve, duration, decay) {
@@ -160,7 +162,8 @@ function getAssets(presetId) {
 // A session owns all active, loading and fading voices. No decoded catalog assets
 // survive Stop, and a late worklet callback cannot resurrect a superseded edit.
 export function createEditableVoice(context, presetId, destination, callbacks, requestedSeed, {oversampledDrive = false, variants = []} = {}) {
-  let cache = { module: context.audioWorklet.addModule(workletUrl) };
+  let cache = { module: context.audioWorklet.addModule(workletUrl)
+    .catch(error => { throw audioFailure(error, "worklet_load"); }) };
   const voices = new Set();
   let current, pending, seed = requestedSeed;
   const active = slot => voices.has(slot) && callbacks.active();
@@ -267,7 +270,7 @@ async function startBrowserVoice(context, presetId, destination, callbacks, requ
   if (config && assets.reverb?.enabled) {
     const { space } = assets.reverb;
     const decay_trim = assets.state.curves.reverb_decay_trim ? 1 : assets.reverb.decay_trim;
-    if (cache.space !== space) {
+    if (cache.space !== space || !cache.wav) {
       cache.space = space;
       cache.wav = fetchAsset("/api/browser-audio/impulse/" + space, "arrayBuffer");
       cache.impulse = null;
@@ -277,7 +280,12 @@ async function startBrowserVoice(context, presetId, destination, callbacks, requ
       cache.impulse = cache.wav.then(wav => prepareLiveImpulse(wav.slice(0), decay_trim))
         .then(buffer => matchImpulseRate(context, buffer));
     }
-    assets.impulse = await cache.impulse;
+    const pending = cache.impulse;
+    try { assets.impulse = await pending; }
+    catch (error) {
+      if (cache.impulse === pending) cache.wav = cache.impulse = null;
+      throw audioFailure(error, "impulse_load");
+    }
   }
   const { initial, state, impulseWav, reverb } = assets;
   // decodeAudioData detaches its input. Keep the original for offline resampling.
@@ -311,11 +319,14 @@ async function startBrowserVoice(context, presetId, destination, callbacks, requ
     };
   }
   const layerMix = callbacks.layerMix();
-  const node = new AudioWorkletNode(context, "mantice-drone-pilot", {
-    numberOfInputs: 0,
-    outputChannelCount: [2],
-    processorOptions: { snapshot, initial: processorState, volume: 1, layerMix, oversampledDrive, variants },
-  });
+  let node;
+  try {
+    node = new AudioWorkletNode(context, "mantice-drone-pilot", {
+      numberOfInputs: 0,
+      outputChannelCount: [2],
+      processorOptions: { snapshot, initial: processorState, volume: 1, layerMix, oversampledDrive, variants },
+    });
+  } catch (error) { throw audioFailure(error, "worklet_create"); }
   let nodes = [];
   function stop() {
     node.port.postMessage({ type: "dispose" });
@@ -349,7 +360,7 @@ async function startBrowserVoice(context, presetId, destination, callbacks, requ
     };
   } catch (error) {
     stop();
-    throw error;
+    throw audioFailure(error, "voice_connect");
   }
 }
 

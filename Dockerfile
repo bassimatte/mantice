@@ -14,6 +14,7 @@ RUN pip install --no-cache-dir -r requirements-server.txt
 
 # Copy application
 COPY . .
+RUN python scripts/build_sample_fallbacks.py
 
 # Railway provides PORT at runtime; fall back to 8432 for local Docker runs.
 EXPOSE 8432
