@@ -43,7 +43,9 @@
     "duration": 6.32651,
     "user": "AudioPapkin",
     "preview": "https://cdn.freesound.org/previews/814/814881_8698658-hq.ogg",
-    "license": null,
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "license_evidence": "Recorded when available and confirmed by the maintainer. Original listing deleted.",
+    "previous_notice": "https://github.com/bassimatte/mantice-vst3/blob/43c4896c21f221d30634839473298d98c45bfd68/vst3/THIRD_PARTY_NOTICES.md",
     "source_url": "https://freesound.org/people/AudioPapkin/sounds/814881/",
     "sha256": "e2a3a4a8f2620b230d4b411bc206b9d606b1a48d2bf284995825b3243db2a877"
   },

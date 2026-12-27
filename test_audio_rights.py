@@ -28,6 +28,12 @@ class AudioRights(unittest.IsolatedAsyncioTestCase):
             self.assertIn(entry["source_url"], page)
         self.assertIn("CC BY 4.0", page)
         self.assertIn("xpoki", page)
+        samples = {e["file"]: e for e in manifest}
+        self.assertTrue(samples["chime.ogg"]["composition_review"])
+        metal = samples["metal_resonance.ogg"]
+        self.assertEqual(metal["license"], "https://creativecommons.org/publicdomain/zero/1.0/")
+        self.assertIn(metal["previous_notice"], credits)
+        self.assertIn("original listing deleted", page)
 
     async def test_unconfirmed_share_does_not_publish(self):
         class Request:

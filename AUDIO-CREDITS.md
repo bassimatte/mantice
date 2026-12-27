@@ -2,7 +2,7 @@
 
 Each recording keeps its own terms. The Bassimat license covers original software. No general right to repackage the audio library is granted.
 
-**Throat Singing** uses [overtone_example_female.wav by xpoki](https://freesound.org/people/xpoki/sounds/432764/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The Freesound HQ Ogg preview is unchanged apart from the filename. Keep this credit, the links and an indication of any changes when sharing the recording or adaptations. Earlier manifests recorded [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). This revision cites the current grant. No endorsement is implied.
+**Throat Singing** uses [overtone_example_female.wav by xpoki](https://freesound.org/people/xpoki/sounds/432764/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The Freesound HQ Ogg preview is unchanged apart from the filename. Mantice web also converts it to a 24-bit PCM WAV for browser compatibility. Keep this credit, the links and an indication of any changes when sharing the recording or adaptations. Earlier manifests recorded [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). This revision cites the current grant. No endorsement is implied.
 
 Avoid sharing material marked for review until you have permission. Check your own imports separately. The Freesound metadata fields are intentionally blank until you select a license for the actual render.
 
@@ -13,7 +13,7 @@ Avoid sharing material marked for review until you have permission. Check your o
 | `singing_bowl.ogg` | [mttvn · 535950](https://freesound.org/people/mttvn/sounds/535950/) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `bowed_glass.ogg` | [robin.kaf · 711891](https://freesound.org/people/robin.kaf/sounds/711891/) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `gong.ogg` | [jdagenet · 395422](https://freesound.org/people/jdagenet/sounds/395422/) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| `metal_resonance.ogg` | [AudioPapkin · 814881](https://freesound.org/people/AudioPapkin/sounds/814881/) | Review required |
+| `metal_resonance.ogg` | [AudioPapkin · 814881](https://freesound.org/people/AudioPapkin/sounds/814881/) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) · historical record |
 | `wind.ogg` | [Mjeno · 405136](https://freesound.org/people/Mjeno/sounds/405136/) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `water_waves.ogg` | [skrafft · 681374](https://freesound.org/people/skrafft/sounds/681374/) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `water_drops.ogg` | [ecfike · 476318](https://freesound.org/people/ecfike/sounds/476318/) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
@@ -37,7 +37,7 @@ Avoid sharing material marked for review until you have permission. Check your o
 
 The files singing_saw.ogg, breath.ogg and chime.ogg match the linked recordings’ HQ Ogg previews byte for byte. The chime recording captures a music box playing a tune. Its recording dedication does not establish rights to the underlying composition. Confirm those before using the melody or distributing the recording.
 
-The source page for metal_resonance.ogg has been deleted. A previous review recorded CC0. Retain the original evidence before relying on that grant. The two bassimat recordings now show CC0 and retain their prior grants. The sub_rumble recording also credits [SoundCollectah](https://freesound.org/people/SoundCollectah/sounds/158479/) (CC0).
+AudioPapkin’s metal_resonance.ogg matches the original HQ Ogg preview of Closing large metal door-003. The Freesound page was deleted. The [previous notice](https://github.com/bassimatte/mantice-vst3/blob/43c4896c21f221d30634839473298d98c45bfd68/vst3/THIRD_PARTY_NOTICES.md) records CC0 and the maintainer confirms that dedication. The two bassimat recordings now show CC0 and retain their prior grants. The sub_rumble recording also credits [SoundCollectah](https://freesound.org/people/SoundCollectah/sounds/158479/) (CC0).
 
 ## Wavetables and reverb
 
