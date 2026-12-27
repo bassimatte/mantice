@@ -3701,7 +3701,9 @@ const errorMonitor = (() => {
     try {
       if (disabled || error?.name === 'AbortError') return;
       const tags = {workflow:kind, recent:actions.join(',')};
-      const issue = kind === 'playback' && reason === 'config' && safeValidation(validation);
+      const journey = kind === 'journey-playback' || kind === 'journey-export';
+      const issue = journey ? safeValidation(error?.validation)
+        : kind === 'playback' && reason === 'config' && safeValidation(validation);
       if (issue) {
         const key = issue.field + '/' + issue.rule;
         if (warnings.has(key) || warnings.size >= 6) return;
@@ -3713,7 +3715,12 @@ const errorMonitor = (() => {
         tags.config_operation = operation;
       }
       if (kind === 'playback' && typeof reason === 'string' && Object.hasOwn(playbackFailures, reason)) tags.playback_reason = reason;
-      if (kind === 'playback' || kind === 'journey-playback') {
+      if (kind === 'playback' || journey) {
+        if (journey && Number.isInteger(error?.stepNumber) && error.stepNumber > 0) {
+          tags.journey_step = String(Math.min(error.stepNumber, 100));
+          if (['config','worker_start','worker_runtime','config_timeout','config_network'].includes(error.configReason))
+            tags.config_reason = error.configReason;
+        }
         if (['EncodingError','NotSupportedError','InvalidStateError','NotAllowedError','DataCloneError',
              'SecurityError','NetworkError','OperationError','QuotaExceededError','IndexSizeError',
              'InvalidAccessError','UnknownError','TypeError','RangeError','Error'].includes(error?.name)) {
@@ -3721,10 +3728,10 @@ const errorMonitor = (() => {
         }
         const stages = ['sample_load','sample_decode','pcm_fetch','pcm_decode','wavetable_load',
           'impulse_load','impulse_decode','impulse_resample','worklet_load','worklet_create',
-          'voice_connect','journey_worker','journey_config','journey_asset','journey_schedule'];
+          'voice_connect','journey_worker','journey_preset','journey_config','journey_asset','journey_schedule'];
         if (stages.includes(error?.audioStage)) tags.audio_stage = error.audioStage;
-        else if (kind === 'journey-playback') tags.audio_stage = isStreaming ? 'journey_run' : 'journey_start';
-        tags.audio_phase = (kind === 'journey-playback' ? isStreaming : browserSession?.started) ? 'playing' : 'starting';
+        else if (journey) tags.audio_stage = isStreaming ? 'journey_run' : 'journey_start';
+        tags.audio_phase = (journey ? isStreaming : browserSession?.started) ? 'playing' : 'starting';
       }
       try {
         const layers = currentParams?.layers || [];
@@ -3737,7 +3744,7 @@ const errorMonitor = (() => {
           .concat(['shimmer','flanger'].filter(key => currentParams?.[key]?.wet > 0),
             ['phaser_wet','distortion_drive','chorus_mix','flanger_wet']
               .filter(key => layers.some(l => l[key] > 0))).join(',');
-        if (kind === 'journey-playback') {
+        if (journey) {
           // The editor can still show a different preset while a step loads.
           tags.source = 'journey';
           delete tags.effects;
@@ -11278,7 +11285,7 @@ const MORPH_TEMPLATES = [
     name: 'Shimmer',
     desc: 'Fast ping-pong shimmer — short holds, quick morphs. Constantly shifting.',
     holdMin: 4, morphMin: 1, loop: 'pingpong',
-    presets: ['shimmer','bright','crystal','high','sky','glitter','spark'],
+    presets: ['shimmer','bright','crystal','high','sky','glitter','spark','glass','lantern'],
   },
   {
     name: 'Night Crossing',
@@ -11338,7 +11345,7 @@ async function openNightCrossing(event) {
 
 /**
  * Apply a morphing template: populate steps from preset keywords + set timing/loop.
- * Searches allPresets names (case-insensitive) for each keyword, picks up to 4 unique matches.
+ * Searches official preset names (case-insensitive) for each keyword, picks up to 4 unique matches.
  * If fewer than 2 matches, applies timing to existing steps without replacing them.
  */
 async function applyMorphTemplate(tpl) {
@@ -11352,7 +11359,7 @@ async function applyMorphTemplate(tpl) {
   if (allPresets && allPresets.length > 0) {
     for (const kw of tpl.presets) {
       const match = allPresets.find(p =>
-        p.name.toLowerCase().includes(kw.toLowerCase()) &&
+        p.source === 'official' && p.name.toLowerCase().includes(kw.toLowerCase()) &&
         !found.some(f => f.path === p.path)
       );
       if (match) found.push(match);
@@ -11370,10 +11377,11 @@ async function applyMorphTemplate(tpl) {
       presetParams: null,
     }));
     // Load params for each step asynchronously
-    currentJourney.steps.forEach(async (step, i) => {
+    currentJourney.steps.forEach(async step => {
+      const path = step.presetPath;
       try {
-        const data = await api(`/api/preset/load?path=${encodeURIComponent(step.presetPath)}`);
-        if (data?.ok && data.params) currentJourney.steps[i].presetParams = data.params;
+        const data = await api(`/api/preset/load?path=${encodeURIComponent(path)}`);
+        if (data?.ok && data.params && step.presetPath === path && !step.presetParams) step.presetParams = data.params;
       } catch(e) {}
     });
   } else {
@@ -11461,8 +11469,9 @@ function renderAutomationCard() {
         const step = currentJourney.steps[idx];
         if (!step.presetParams && step.presetPath) {
           try {
-            const data = await api(`/api/preset/load?path=${encodeURIComponent(step.presetPath)}`);
-            if (data?.ok && data.params) step.presetParams = data.params;
+            const path = step.presetPath;
+            const data = await api(`/api/preset/load?path=${encodeURIComponent(path)}`);
+            if (data?.ok && data.params && step.presetPath === path && !step.presetParams) step.presetParams = data.params;
           } catch(e) { console.warn('[auto-ctx] Could not load step params:', e); }
         }
       }
@@ -12667,16 +12676,18 @@ function renderJourneyCard() {
     });
     sel.onchange = async () => {
       const chosen = allPresets.find(p => p.path === sel.value);
-      currentJourney.steps[i].presetPath = sel.value;
-      currentJourney.steps[i].presetName = chosen?.name || '';
-      currentJourney.steps[i].presetParams = null;
+      const path = sel.value;
+      step.presetPath = path;
+      step.presetName = chosen?.name || '';
+      step.presetParams = null;
       _updateJourneyBadge();
       // Load preset params for per-step automation editing
       if (sel.value) {
         try {
-          const data = await api(`/api/preset/load?path=${encodeURIComponent(sel.value)}`);
+          const data = await api(`/api/preset/load?path=${encodeURIComponent(path)}`);
+          if (currentJourney.steps[i] !== step || step.presetPath !== path) return;
           if (data?.ok && data.params) {
-            currentJourney.steps[i].presetParams = data.params;
+            step.presetParams ??= data.params;
             // Auto-select this step in the automation card
             _autoCtx = i;
             // Always refresh automation card so the Morphing step: bar appears
@@ -12803,29 +12814,53 @@ function _journeyPayload(preview) {
 let journeyController = null;
 
 async function browserJourney(payload, controller, context, output, callbacks) {
-  const [{runJourney, stepAutomation}, variants] = await Promise.all([
+  const [{runJourney}, variants] = await Promise.all([
     import('./browser-audio/journey-client.mjs'), appDsp,
   ]);
   const damping = $('dsp-damping').valueAsNumber;
   const loaded = new Map();
+  async function fetchStep(path) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      controller.signal.throwIfAborted();
+      const data = await api('/api/preset/load?path=' + encodeURIComponent(path), {signal: controller.signal});
+      controller.signal.throwIfAborted();
+      if (data?.ok && data.params) return data;
+    }
+  }
   async function resolveStep(step) {
     const path = step.preset_path;
-    if (!loaded.has(path)) {
-      loaded.set(path, api('/api/preset/load?path=' + encodeURIComponent(path), {signal: controller.signal}));
-    }
+    if (!loaded.has(path)) loaded.set(path, fetchStep(path));
     const data = await loaded.get(path);
-    const params = step.params || data.params;
-    const original = JSON.stringify(params) === JSON.stringify(data.params);
-    let config = original && data.browser_live;
-    if (!config && params) {
-      const {base, apply} = stepAutomation(params);
-      const validated = await browserCustomConfig(base);
-      if (validated) config = apply(validated);
+    const params = step.params || data?.params;
+    if (!params) throw Object.assign(Error('Preset unavailable'), {audioStage:'journey_preset'});
+    let config = data?.browser_live && JSON.stringify(params) === JSON.stringify(data.params)
+      ? data.browser_live : null;
+    if (!config) {
+      // Use the editor's complete validator and coefficient builder. Partial
+      // curves, bounded walks and automated effects need the same treatment.
+      const trim = params.reverb?.decay_trim;
+      const input = trim > 1 && trim === data?.params?.reverb?.decay_trim
+        ? {...params, reverb:{...params.reverb, decay_trim:1}} : params;
+      const diagnostic = {};
+      config = await browserCustomConfig(input, diagnostic);
+      controller.signal.throwIfAborted();
+      if (!config) throw Object.assign(Error('Invalid Journey settings'), {
+        validation:diagnostic.validation, configReason:diagnostic.reason,
+        stepTypes:params.layers?.map(layer => layer.type),
+      });
     }
-    if (!config) throw Error('Unsupported journey preset');
     return {config, mix: browserLayerMix(params)};
   }
   return runJourney({...payload, variants, damping}, resolveStep, controller.signal, callbacks, context, output);
+}
+
+function journeyFailureMessage(error) {
+  if (!error.stepNumber) return error.message;
+  const prefix = 'Step ' + error.stepNumber + ' — ';
+  if (error.audioStage === 'journey_preset') return prefix + 'could not load the preset. Try again or select another preset.';
+  const issue = safeValidation(error.validation);
+  if (issue) return prefix + 'check ' + issue.field.replaceAll('_', ' ') + ' or reset the automation.';
+  return prefix + (playbackFailures[error.configReason] || 'could not prepare audio. Try again.');
 }
 
 async function playBrowserJourney(payload) {
@@ -12863,7 +12898,7 @@ async function playBrowserJourney(payload) {
     if (controller.signal.aborted) return;
     registerPlaybackFailed('stream', 'unsupported');
     errorMonitor.report('journey-playback', error);
-    browserPlaybackError('Journey stopped: ' + error.message);
+    browserPlaybackError('Journey stopped: ' + journeyFailureMessage(error));
   }
 }
 
@@ -12900,7 +12935,7 @@ async function doJourneyRender() {
     if (inlineExportSupportEnabled) showSupportPrompt('render');
   } catch (error) {
     if (!controller.signal.aborted) errorMonitor.report('journey-export', error);
-    setStatus(controller.signal.aborted ? 'Journey export cancelled' : 'Journey export failed: ' + error.message);
+    setStatus(controller.signal.aborted ? 'Journey export cancelled' : 'Journey export failed: ' + journeyFailureMessage(error));
   } finally {
     browserRender = null;
     setProgress(0);

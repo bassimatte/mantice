@@ -52,7 +52,7 @@ async function verify() {
         for (let i=0; i<2; i++) errorMonitor.report('playback', undefined, 'config', 'edit',
           {field:'filter_lfo_shape',rule:'choice',value:'secret-name'});
         errorMonitor.report('journey-playback', Object.assign(new DOMException('secret-name','EncodingError'),
-          {audioStage:'pcm_decode', stepTypes:['fm','secret-name','granular']}));
+          {audioStage:'pcm_decode', stepNumber:2, configReason:'secret-name', stepTypes:['fm','secret-name','granular']}));
         errorMonitor.report('playback', Object.assign(new Error('secret-name'),
           {name:'secret-name', audioStage:'secret-name'}), 'worker_start', 'layer_count',
           {field:'secret-name',rule:'secret-name'});
@@ -88,6 +88,8 @@ async function verify() {
         if (event.tags.workflow === 'journey-playback') {
           assert.equal(event.tags.audio_exception,'EncodingError');
           assert.equal(event.tags.audio_stage,'pcm_decode');
+          assert.equal(event.tags.journey_step,'2');
+          assert.equal(event.tags.config_reason,undefined);
           assert.equal(event.tags.audio_phase,'starting');
           assert.equal(event.tags.synthesis,'fm,granular');
           assert.equal(event.tags.source,'journey');

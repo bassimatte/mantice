@@ -6,49 +6,6 @@ import { prepareCatalog } from "./catalog.mjs";
 import { prepareLiveImpulse, matchImpulseRate } from "./playback.mjs";
 import { timeline } from "./journey.mjs";
 
-// Attach every curve that the catalog engine can vary during a journey step.
-export function stepAutomation(params) {
-  const base = structuredClone(params);
-  function extract(target, ranges) {
-    const curves = {};
-    for (const [key, curve] of Object.entries(target.automation || {})) {
-      if (!curve.enabled) continue;
-      if (!Object.hasOwn(ranges, key)) throw Error("Unsupported journey automation");
-      const [min, max] = ranges[key];
-      const valid = value => Number.isFinite(value) && value >= min && value <= max;
-      if (curve.mode === "random_walk") {
-        if (!valid(curve.center) || !Number.isFinite(curve.depth) || curve.depth < 0 ||
-            curve.depth > Math.min(curve.center - min, max - curve.center) ||
-            !["slow", "med", "fast"].includes(curve.speed)) throw Error("Invalid walk");
-      } else {
-        const points = curve.breakpoints;
-        if (!Array.isArray(points) || points.length < 2 || points.length > 1024 ||
-            points[0].t !== 0 || points.at(-1).t !== 1 ||
-            points.some((p, i) => !valid(p.value) || !Number.isFinite(p.t) ||
-              (i && p.t <= points[i-1].t))) throw Error("Invalid journey breakpoints");
-      }
-      curves[key] = curve;
-    }
-    target.automation = {};
-    return curves;
-  }
-  const global = extract(base, {
-    reverb_mix:[0,1], reverb_decay_trim:[0,1], shimmer_wet:[0,1],
-    binaural_beat_hz:[0.5,40], master_air_db:[-12,12], master_output_db:[-60,12],
-    saturation:[0,1],
-  });
-  const layers = base.layers.map(layer => extract(layer, {
-    filter_cutoff:[20,20000], fm_index:[0,20], distortion_drive:[0,5], volume_db:[-60,6], width:[0,2],
-    chorus_rate:[0.01,20], lfo_rate:[0.01,5], detune_cents:[0,100], granular_position:[0,1],
-  }));
-  return {base, apply(config) {
-    const result = structuredClone(config);
-    result.preset.automation = global;
-    result.preset.layers.forEach((layer, i) => { layer.automation = layers[i]; });
-    return result;
-  }};
-}
-
 async function impulseFor(reverb, sampleRate, signal) {
   const response = await fetch(assetUrl("/api/browser-audio/impulse/" + reverb.space), {signal});
   if (!response.ok) throw Error("Missing journey impulse");
@@ -98,7 +55,14 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
     }
     await batch(async index => {
       try { configs[index] = await resolveStep(steps[index]); }
-      catch (error) { throw audioFailure(error, "journey_config"); }
+      catch (error) {
+        const failure = audioFailure(error, "journey_config");
+        failure.stepNumber = index + 1;
+        failure.validation = error?.validation;
+        failure.configReason = error?.configReason;
+        failure.stepTypes = error?.stepTypes;
+        throw failure;
+      }
       if (!configs[index].config) throw Error("Unsupported journey step");
     });
     if (stopped) return;
@@ -112,6 +76,7 @@ export async function runJourney(payload, resolveStep, signal, callbacks, contex
       try { asset = await prepare(configs[index]); }
       catch (error) {
         const failure = audioFailure(error, "journey_asset");
+        failure.stepNumber = index + 1;
         failure.stepTypes = configs[index].config.preset.layers.map(layer => layer.type);
         throw failure;
       }
