@@ -2,6 +2,7 @@ import { createBoundedGrainScan } from "./dsp-trials.mjs";
 import { curveAt } from "./effects.mjs";
 import { assetUrl } from "./asset-url.mjs";
 import { cachedSample } from "./sample-cache.mjs";
+import { decodeSample } from "./audio-decode.mjs";
 import { createMt19937 } from "./seeded-random.mjs";
 
 const TAU = 2 * Math.PI;
@@ -81,7 +82,7 @@ export async function decodeGrainSamples(snapshot, baseUrl) {
         if (!response.ok) throw new Error(`Could not load ${url.pathname} (HTTP ${response.status})`);
         bytes = await response.arrayBuffer();
       }
-      const audio = await decoder.decodeAudioData(bytes);
+      const audio = await decodeSample(decoder, bytes, layer.source);
       const left = audio.getChannelData(0);
       const right = audio.numberOfChannels === 1 ? left : audio.getChannelData(1);
       const mono = left.map((sample, index) => (sample + right[index]) / 2);

@@ -1,3 +1,4 @@
+import { audioFailure } from "./audio-decode.mjs";
 import { initializePilotVoices, initializeWavetablePhases } from "./pilot-seed.mjs";
 import { createGrainRandom, decodeGrainSamples } from "./granular-pilot.mjs";
 import { decodePilotWavetables } from "./wavetable-pilot.mjs";
@@ -70,11 +71,13 @@ export async function prepareCatalog(config, seed, rate, cache = {}) {
   }));
   let state = { ...initial, layers, seed, catalog: true, curves: automation(preset.automation, seed, initial.curveLimits) };
   if (preset.layers.some(l => l.type === "wavetable")) {
-    const tables = await (cache.tables ??= decodePilotWavetables(snapshot, import.meta.url));
+    const tables = await (cache.tables ??= decodePilotWavetables(snapshot, import.meta.url)
+      .catch(error => { delete cache.tables; throw audioFailure(error, "wavetable_load"); }));
     state = prepareTremorState(snapshot, state, tables, rate);
   }
   if (preset.layers.some(l => l.type === "granular")) {
-    const samples = await (cache.samples ??= decodeGrainSamples(snapshot, import.meta.url));
+    const samples = await (cache.samples ??= decodeGrainSamples(snapshot, import.meta.url)
+      .catch(error => { delete cache.samples; throw audioFailure(error, "sample_load"); }));
     state = prepareGrainState(snapshot, state, samples);
   }
   return { snapshot, initial, state, reverb: preset.reverb };

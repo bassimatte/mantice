@@ -30,3 +30,6 @@ samples/freesound_cache/manifest.json
 # User-imported wavetable WAVs (local runtime assets)
 samples/wavetables/*.wav
 samples/wavetables/**/*.wav
+
+# Local static equivalents of bundled Ogg assets
+/engine/static/browser-audio/pcm/

@@ -26,3 +26,17 @@ test('sample cache evicts by bytes and recency, skipping oversized arrays', asyn
   assert.equal(await load('a'), a);
   assert.notEqual(await load('b'), b);
 });
+
+import {decodeSample} from './engine/static/browser-audio/audio-decode.mjs';
+
+test('sample recovery leaves working decoders, user assets and cancellations alone', async t => {
+  const request = t.mock.method(globalThis, 'fetch', () => { throw Error('unexpected network request'); });
+  const bytes = new ArrayBuffer(8);
+  assert.equal(await decodeSample({decodeAudioData:async value => value}, bytes, 'ice.ogg'), bytes);
+  for (const [source, name] of [['ice.ogg','AbortError'],['freesound_cache/browser-name.ogg','EncodingError'],
+    ['../private.ogg','NotSupportedError'],['test.wav','EncodingError']]) {
+    const decoder = {decodeAudioData:async () => {throw new DOMException('private',name);}};
+    await assert.rejects(decodeSample(decoder, bytes, source), {name, audioStage:'sample_decode'});
+  }
+  assert.equal(request.mock.callCount(), 0);
+});
