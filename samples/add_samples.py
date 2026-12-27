@@ -9,7 +9,9 @@ import os
 import time
 import urllib.request
 
-API_KEY = "zwjXCAeWopixCMievVQ5q1FLmyh1DBvMf4HJuqNE"
+API_KEY = os.environ.get("FREESOUND_API_KEY", "").strip()
+if not API_KEY:
+    raise SystemExit("Set FREESOUND_API_KEY in your environment to use this script.")
 BASE = "https://freesound.org/apiv2"
 OUT_DIR = os.path.dirname(os.path.abspath(__file__))
 MANIFEST_PATH = os.path.join(OUT_DIR, "manifest.json")
@@ -46,16 +48,15 @@ def search_freesound(query: str, duration_max: int = 20) -> dict | None:
         f'license:"Creative Commons 0" duration:[1 TO {duration_max}]'
     )
     url = (
-        f"{BASE}/search/text/"
+        f"{BASE}/search/"
         f"?query={urllib.request.quote(query)}"
         f"&filter={filter_str}"
         f"&sort=rating_desc"
         f"&fields=id,name,duration,previews,username"
         f"&page_size=5"
-        f"&token={API_KEY}"
     )
     try:
-        with urllib.request.urlopen(urllib.request.Request(url), timeout=15) as resp:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"Authorization": "Token " + API_KEY}), timeout=15) as resp:
             data = json.loads(resp.read())
             for result in data.get("results", []):
                 preview = result["previews"].get(

@@ -61,8 +61,39 @@ async function fetchApi(path, query) {
   return response.json();
 }
 
+async function hosted(path, params) {
+  const origin = globalThis.MANTICE_PAGES?.shareOrigin;
+  if (!origin) throw Error("Set a personal Freesound token for this session.");
+  const url = new URL("/api/freesound/" + path, origin);
+  url.search = new URLSearchParams(params);
+  const hint = "Try again later or use a personal Freesound token.";
+  let response;
+  try {
+    response = await fetch(url, {credentials:"omit", redirect:"error",
+      referrerPolicy:"no-referrer", signal:AbortSignal.timeout(25000)});
+  } catch {
+    throw Error("Hosted search is unavailable. " + hint);
+  }
+  if (response.status === 429) throw Error("Search limit reached. " + hint);
+  if (response.status === 404 && path === "preview") throw Error("Only available CC0 previews can be imported.");
+  if (!response.ok) throw Error("Hosted search is unavailable. " + hint);
+  const data = await response.json();
+  if (!data.ok) throw Error("Hosted search is unavailable. " + hint);
+  return data;
+}
+
+function hostedPreview(sound) {
+  return preview({...sound, previews:{"preview-hq-ogg":sound?.preview_url}});
+}
+
 export async function searchFreesound(q) {
-  const data = await fetchApi("search/text/",{
+  q = q.trim();
+  if (!q || q.length > 120) throw Error("Enter 1–120 characters.");
+  if (!token) {
+    const data = await hosted("search", {q, page_size:"10"});
+    return {ok:true, results:data.results.map(hostedPreview).filter(Boolean)};
+  }
+  const data = await fetchApi("search/",{
     query:q,page_size:"10",fields:"id,name,username,duration,license,previews",
     filter:'license:"Creative Commons 0"',
   });
@@ -71,6 +102,12 @@ export async function searchFreesound(q) {
 
 export async function loadFreesound(id) {
   if (!/^\d{1,12}$/.test(id)) throw Error("Invalid Freesound ID.");
+  if (!token) {
+    const data = await hosted("preview", {id});
+    const result = hostedPreview(data.sound);
+    if (!result || String(result.id) !== String(id)) throw Error("Invalid CC0 preview.");
+    return cacheFreesound(result);
+  }
   const raw = await fetchApi(`sounds/${id}/`,{fields:"id,name,username,duration,license,previews"});
   const result = preview(raw);
   if (!result) throw Error("Only CC0 Freesound previews can be imported here.");

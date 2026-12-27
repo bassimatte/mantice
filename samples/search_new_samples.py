@@ -1,7 +1,9 @@
 """Search Freesound for new granular samples and print top candidates."""
-import json, urllib.request, time
+import json, os, urllib.request, time
 
-API_KEY = "zwjXCAeWopixCMievVQ5q1FLmyh1DBvMf4HJuqNE"
+API_KEY = os.environ.get("FREESOUND_API_KEY", "").strip()
+if not API_KEY:
+    raise SystemExit("Set FREESOUND_API_KEY in your environment to use this script.")
 BASE = "https://freesound.org/apiv2"
 
 SEARCHES = [
@@ -19,15 +21,14 @@ def search(query, n=5):
     lic = "license:\"Creative Commons 0\" duration:[3 TO 30]"
     filt = urllib.request.quote(lic)
     url = (
-        f"{BASE}/search/text/"
+        f"{BASE}/search/"
         f"?query={urllib.request.quote(query)}"
         f"&filter={filt}"
         f"&sort=rating_desc"
         f"&fields=id,name,duration,previews,username,avg_rating,num_downloads"
         f"&page_size={n}"
-        f"&token={API_KEY}"
     )
-    with urllib.request.urlopen(urllib.request.Request(url), timeout=15) as r:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"Authorization": "Token " + API_KEY}), timeout=15) as r:
         return json.loads(r.read()).get("results", [])
 
 

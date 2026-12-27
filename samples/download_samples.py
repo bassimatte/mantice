@@ -3,7 +3,9 @@ import urllib.request
 import json
 import os
 
-API_KEY = "zwjXCAeWopixCMievVQ5q1FLmyh1DBvMf4HJuqNE"
+API_KEY = os.environ.get("FREESOUND_API_KEY", "").strip()
+if not API_KEY:
+    raise SystemExit("Set FREESOUND_API_KEY in your environment to use this script.")
 BASE = "https://freesound.org/apiv2"
 OUT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -24,16 +26,15 @@ results = []
 for query, label in queries:
     filter_str = urllib.request.quote(f'license:"Creative Commons 0" duration:[1 TO 15]')
     url = (
-        f"{BASE}/search/text/"
+        f"{BASE}/search/"
         f"?query={urllib.request.quote(query)}"
         f"&filter={filter_str}"
         f"&sort=rating_desc"
         f"&fields=id,name,duration,previews,tags,username"
         f"&page_size=3"
-        f"&token={API_KEY}"
     )
     try:
-        req = urllib.request.Request(url)
+        req = urllib.request.Request(url, headers={"Authorization": "Token " + API_KEY})
         with urllib.request.urlopen(req) as resp:
             data = json.loads(resp.read())
             for s in data.get("results", [])[:2]:

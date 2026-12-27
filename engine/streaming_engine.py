@@ -68,14 +68,10 @@ def _ensure_freesound_sample(source_file: str, samples_dir: str) -> str:
 
     # Fall back to Freesound API lookup
     if not preview_url:
-        api_key = os.environ.get("FREESOUND_API_KEY", "zwjXCAeWopixCMievVQ5q1FLmyh1DBvMf4HJuqNE")
+        from . import freesound
         try:
-            url = f"https://freesound.org/apiv2/sounds/{sound_id}/?token={api_key}&fields=previews"
-            with urllib.request.urlopen(url, timeout=10) as resp:
-                data = json.loads(resp.read())
-            preview_url = (data.get("previews") or {}).get("preview-hq-ogg") or \
-                          (data.get("previews") or {}).get("preview-hq-mp3")
-        except Exception:
+            preview_url = freesound.lookup("sample-recovery", sid=sound_id)["preview_url"]
+        except freesound.Unavailable:
             return "singing_bowl.ogg"
 
     if not preview_url:
