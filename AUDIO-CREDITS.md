@@ -52,7 +52,9 @@ AudioPapkin’s metal_resonance.ogg matches the original HQ Ogg preview of Closi
 
 ### Other CarveToy exports
 
-[CarveToy section 4](https://www.carvetoy.online/terms) permits commercial use of renders from one's own projects or shared public-domain projects. The names and import history support the origins below. They do not prove which project was rendered or which sharing terms applied. Retain the original project record or obtain permission before relying on redistribution rights. Do not assign a blanket CC0 label to these files.
+Matteo Bassi (Bassimat) confirmed that he created all five wavetables listed below with CarveToy. [Section 4 of the CarveToy terms](https://www.carvetoy.online/terms) says creators retain rights to their renders. Mantice includes these sounds in its web and plugin libraries. No CC0 dedication is made here.
+
+The community presets using these sounds have separate authors. Credit for the wavetables does not transfer rights in the preset arrangements. The [contribution terms](README.md#publishing-contributions-mantice-10) apply only where a contributor has accepted them.
 
 | Render | Import record and affected presets |
 |---|---|
