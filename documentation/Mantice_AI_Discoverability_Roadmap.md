@@ -83,7 +83,7 @@ Every page should have a unique title, meta description, canonical URL, visible 
 
 Use a stable description throughout the website, repository, Freesound, and public posts:
 
-> MANTICE is a free, open-source ambient drone synthesizer that runs in a web browser. It combines FM, subtractive, granular, and wavetable synthesis to create evolving soundscapes.
+> MANTICE is a free, source-available ambient drone synthesizer that runs in a web browser. It combines FM, subtractive, granular, and wavetable synthesis to create evolving soundscapes.
 
 ### Answer real questions
 
@@ -146,7 +146,7 @@ Useful sources include:
 - The Freesound forum announcement
 - Sound-design and music-production forums
 - Tutorials or blog posts
-- Curated open-source audio-software lists
+- Audio software directories accepting source-available projects
 - Videos demonstrating specific workflows
 
 Use a consistent name and description, and link back to the canonical MANTICE website. Prefer useful demonstrations and tutorials over repetitive promotional posts.

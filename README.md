@@ -35,8 +35,18 @@ Prefer a DAW? The [separate VST3 instrument](https://github.com/bassimatte/manti
 
 ## License
 
-Matteo Bassi's original software code is licensed under the [Bassimat Software License](LICENSE). It permits free personal and professional use, modification for your own use, non-commercial sharing under the stated conditions, and commercial use of your own original creative output. You need prior written permission to redistribute the software commercially, offer it as a rebranded or white-label commercial product or service, or incorporate it into commercial software or services. Existing rights and separately licensed components are unaffected.
+Matteo Bassi's original software code is licensed under the [Bassimat Software License v1.1](LICENSE). It permits free personal and professional use, modification for your own use, non-commercial sharing under the stated conditions, and commercial use of your own original creative output. You need prior written permission to redistribute the software commercially, offer it as a rebranded or white-label commercial product or service, or incorporate it into commercial software or services. Existing rights and separately licensed components are unaffected.
 
 The bundled audio codecs retain their upstream terms; see [codec notices](docs/browser-audio/codecs/NOTICES.txt). Sound samples, preset assets and other separately licensed materials retain their own terms.
 
 Created by [Matteo Bassi](https://bassimatte.github.io/) · [Freesound](https://freesound.org/people/bassimat/)
+
+## Recording rights
+
+See [audio credits](AUDIO-CREDITS.md) before sharing music or distributing files. Review each render before filling the blank license field in Freesound metadata. Never assume a preset or exported recording is CC0.
+
+### Publishing contributions (mantice-1.0)
+
+The publishing dialog asks contributors to agree to the following terms. They apply only to new submissions where accepted. Existing contributions retain their original terms.
+
+> Only share material you have permission to publish. I authorize Bassimat to host, copy, adapt and redistribute my contributions to this preset and its included wavetables worldwide, without royalties, in Mantice web and plugin releases. I allow users to modify them in Mantice and release their original music commercially without mandatory credit to me. I retain ownership. Separate third-party terms still apply.

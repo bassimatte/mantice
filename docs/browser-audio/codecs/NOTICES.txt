@@ -1,3 +1,27 @@
+Encoder source and replacement
+
+Download encoder-source.tar.gz alongside this notice. It contains the wrapper,
+build scripts and pinned submodule sources, with dependencies to install
+through Yarn. The distributed MP3 module and JS wrapper match npm
+wasm-media-encoders 0.7.0. All component licenses remain in effect.
+
+Wrapper 4a45333baadbab312d1cc0911151dfad23157c51
+LAME 98db548e8e851defbba3184125ce10725355c332
+Ogg bada45718453ac27b56773ae663f7e65112f6a6e
+Vorbis 0657aee69dec8508a0011f47f3b69d7538e9d262
+
+Extract the archive. From wasm-media-encoders-0.7.0 follow README.md.
+Use Emscripten 2.0.8 under /emsdk and Node 20 first on PATH.
+Run corepack enable, yarn install --immutable and make. Replace mp3.wasm
+(and ogg.wasm where present) in browser-audio/codecs with the compatible
+output from wasm/. If changing the wrapper, replace WasmMediaEncoder.min.js
+from dist/umd as well. Serve the modified site locally and reload without
+cache. For a signed plugin, replace the assets in the source tree before
+building and signing. Modification and reverse engineering for debugging
+changes to LGPL components are permitted under their respective terms.
+
+https://github.com/bassimatte/mantice/blob/main/docs/browser-audio/codecs/encoder-source.tar.gz
+
 wasm-media-encoders 0.7.0 (WasmMediaEncoder.min.js, mp3.wasm and ogg.wasm)
 https://github.com/arseneyr/wasm-media-encoders/tree/v0.7.0
 MIT License

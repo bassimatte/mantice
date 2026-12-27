@@ -239,7 +239,7 @@ def write_freesound_xlsx(xlsx_path: Path, audio_filename: str, preset: dict) -> 
         build_tags(preset),
         "",  # geotag (empty)
         build_freesound_description(preset),
-        "Creative Commons 0",
+        "",  # Select rights for this render before uploading.
         "MANTICE Drones",
         "0",  # not explicit
         "m-m"  # bst_category: music-music
@@ -269,7 +269,7 @@ def write_metadata_csv(csv_path: Path, audio_filename: str, preset: dict) -> Non
         "tags":           build_tags(preset),
         "geotag":         "",
         "description":    meta.get("description", "Procedural sacred drone."),
-        "license":        "Creative Commons 0",
+        "license":        "",  # Select rights for this render before uploading.
         "pack_name":      "Drones",
         "is_explicit":    0,
         "bst_category":   "Drone",
@@ -461,7 +461,7 @@ def run(
             xlsx_path = EXPORT_DIR / f"{slug}.xlsx"
             write_freesound_xlsx(xlsx_path, audio_filename, preset)
             if HAS_OPENPYXL:
-                print(f"  ✓ Freesound metadata: {xlsx_path}")
+                print(f"  Choose a license before upload. Freesound metadata: {xlsx_path}")
 
             ok += 1
 

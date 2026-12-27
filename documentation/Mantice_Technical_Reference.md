@@ -106,7 +106,7 @@ See [PERFORMANCE_REPORT.md](../PERFORMANCE_REPORT.md) and [MEMORY_REPORT.md](../
 
 - **FM Synthesis** — up to 12 detuned voices per layer with configurable harmonics and harmonic decay
 - **Subtractive Synthesis** — dual detuned oscillator pairs (saw/square/triangle) + sine sub-oscillator; classic Reese bass style
-- **Granular Clouds** — sample-based grain synthesis with 17 CC0 sound sources (singing bowls, gongs, wind, etc.)
+- **Granular Clouds** — sample-based grain synthesis with 24 sound sources with individual terms (see Credits) (singing bowls, gongs, wind, etc.)
 - **Wavetable Synthesis** — import WAV tables, scan frames slowly, and package imported tables with shared presets
 - **Per-Layer Filter & LFO** — LP/HP/BP biquad, Comb (metallic resonance), and Formant (vowel shaping A/E/I/O/U) with LFO modulation
 - **Per-Layer Distortion** — soft (tanh) and hard-clip waveshaping, 0–5 drive

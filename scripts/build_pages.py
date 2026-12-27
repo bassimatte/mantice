@@ -86,6 +86,8 @@ def bundle_preset_runtime(out: Path) -> None:
 def build(out: Path, share_origin: str, branch: str) -> None:
     # Copy the committed site entry points. The active HTML comes from the
     # instrument source so an old copy under docs can't silently change the build.
+    copy_file(ROOT / "LICENSE", out / "LICENSE.txt")
+    copy_file(ROOT / "AUDIO-CREDITS.md", out / "AUDIO-CREDITS.md")
     for path in tracked("docs"):
         copy_file(path, out / path.relative_to(ROOT / "docs"))
     modules = ROOT / "engine/static/browser-audio"

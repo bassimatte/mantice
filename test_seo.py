@@ -27,7 +27,9 @@ class SeoTests(unittest.TestCase):
         self.assertIn('<link rel="canonical" href="https://bassimatte.github.io/mantice/">', html)
         self.assertIn('<meta property="og:image" content="https://bassimatte.github.io/mantice/social-card.png">', html)
         self.assertIn('<meta name="twitter:card" content="summary_large_image">', html)
-        self.assertIn("free, open-source online ambient drone synthesizer", html)
+        self.assertIn("source-available online ambient drone synthesizer", html)
+        self.assertIn("Bassimat Software License", html)
+        self.assertNotIn("open-source", html)
 
     def test_software_application_structured_data_is_valid_json(self):
         match = re.search(

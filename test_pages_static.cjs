@@ -23,6 +23,7 @@ const share = process.env.MANTICE_TEST_SHARE_ORIGIN || "https://mantice-dev-prod
         if (url.pathname==="/api/share-name-suggestion") return route.fulfill({json:{suggested_name:"Test publication"},headers});
         if (url.pathname==="/api/share" && route.request().method()==="POST") {
           assert.equal(route.request().postDataJSON().name,"Test publication");
+          assert.equal(route.request().postDataJSON().contribution_terms,"mantice-1.0");
           return route.fulfill({json:{ok:true,id:"Test_publication_20261220_aaaaaa",name:"Test publication"},headers});
         }
       }
@@ -125,6 +126,7 @@ const share = process.env.MANTICE_TEST_SHARE_ORIGIN || "https://mantice-dev-prod
       currentParams.layers[0].root *= 1.05;
       markDirty();
       window.prompt = (_message, value) => value;
+      window.confirm = message => message.includes('I authorize Bassimat');
       Object.defineProperty(navigator.clipboard,"writeText",{value:async url=>{window.sharedTestUrl=url;}});
       await doSharePreset();
     });

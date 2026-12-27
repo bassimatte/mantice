@@ -639,7 +639,14 @@ async def list_samples():
         try:
             with open(_SAMPLES_DIR / "manifest.json") as f:
                 for e in _json.load(f):
-                    label_map[e["file"]] = e.get("label", "").replace("_", " ").title()
+                    label = e.get("label", "").replace("_", " ").title()
+                    if e.get("license") == "https://creativecommons.org/licenses/by/4.0/":
+                        label += " · CC BY 4.0"
+                    elif e.get("composition_review"):
+                        label += " · check melody rights"
+                    elif "license" in e and not e["license"]:
+                        label += " · check rights"
+                    label_map[e["file"]] = label
         except Exception:
             pass
 
@@ -1488,6 +1495,8 @@ async def share_preset_endpoint(request: Request):
             raise ValueError("Expected a preset object")
     except (ValueError, UnicodeError):
         return JSONResponse({"ok": False, "error": "Invalid share payload"}, status_code=400)
+    if body.get("contribution_terms") != "mantice-1.0":
+        return JSONResponse({"ok": False, "error": "Refresh Mantice and confirm sharing rights before publishing."}, status_code=400)
     params = body.get("params")
     author = str(body.get("author") or "").strip()
     if not author or author.lower() == "anonymous":
@@ -1521,6 +1530,8 @@ async def share_preset_endpoint(request: Request):
         
         preset_data["meta"]["name"] = preset_name
         preset_data["meta"]["author"] = author  # NEW: Store author in YAML metadata
+        preset_data["meta"]["contribution_terms"] = "mantice-1.0"
+        preset_data["meta"]["contribution_date_utc"] = datetime.utcnow().isoformat() + "Z"
         safe_name = re.sub(r"[^A-Za-z0-9 _-]", "", preset_name).strip().replace(" ", "_")[:80] or "Preset"
         short_id = uuid.uuid4().hex[:6]
         date_str = datetime.utcnow().strftime("%Y%m%d")
