@@ -3883,8 +3883,12 @@ function analyticsIsConfigured() {
 }
 
 function sendAnalyticsEvent(eventName, properties) {
-  if (typeof window.umami?.track !== 'function') return false;
-  window.umami.track(`${MANTICE_ANALYTICS_EVENT_PREFIX}${eventName}`, properties);
+  // Optional telemetry must never interrupt playback or trigger retries.
+  try {
+    if (typeof window.umami?.track !== 'function') return false;
+    const sent = window.umami.track(`${MANTICE_ANALYTICS_EVENT_PREFIX}${eventName}`, properties);
+    Promise.resolve(sent).catch(() => {});
+  } catch { /* A blocked tracker is non-fatal. */ }
   return true;
 }
 

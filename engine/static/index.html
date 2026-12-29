@@ -3699,6 +3699,14 @@ const errorMonitor = (() => {
     try {
       if (disabled || error?.name === 'AbortError') return;
       const tags = {workflow:kind, recent:actions.join(',')};
+      // Only fixed classifications leave the page. Stackless rejections
+      // otherwise give no indication whether a resource or code failed.
+      if (kind === 'rejection') {
+        const message = typeof error?.message === 'string' ? error.message : '';
+        tags.rejection_kind = /dynamically imported module|module script/i.test(message) ? 'module'
+          : /failed to fetch|networkerror|load failed|network request failed/i.test(message) ? 'network'
+          : error?.name === 'TypeError' ? 'type' : 'other';
+      }
       const journey = kind === 'journey-playback' || kind === 'journey-export';
       const issue = journey ? safeValidation(error?.validation)
         : kind === 'playback' && reason === 'config' && safeValidation(validation);
@@ -3725,7 +3733,7 @@ const errorMonitor = (() => {
           tags.audio_exception = error.name;
         }
         const stages = ['sample_load','sample_decode','pcm_fetch','pcm_decode','wavetable_load',
-          'impulse_load','impulse_decode','impulse_resample','worklet_load','worklet_create',
+          'impulse_load','impulse_fetch','impulse_read','impulse_decode','impulse_resample','worklet_load','worklet_create',
           'voice_connect','journey_worker','journey_preset','journey_config','journey_asset','journey_schedule'];
         if (stages.includes(error?.audioStage)) tags.audio_stage = error.audioStage;
         else if (journey) tags.audio_stage = isStreaming ? 'journey_run' : 'journey_start';
@@ -4165,8 +4173,12 @@ function analyticsIsConfigured() {
 }
 
 function sendAnalyticsEvent(eventName, properties) {
-  if (typeof window.umami?.track !== 'function') return false;
-  window.umami.track(`${MANTICE_ANALYTICS_EVENT_PREFIX}${eventName}`, properties);
+  // Optional telemetry must never interrupt playback or trigger retries.
+  try {
+    if (typeof window.umami?.track !== 'function') return false;
+    const sent = window.umami.track(`${MANTICE_ANALYTICS_EVENT_PREFIX}${eventName}`, properties);
+    Promise.resolve(sent).catch(() => {});
+  } catch { /* A blocked tracker is non-fatal. */ }
   return true;
 }
 
