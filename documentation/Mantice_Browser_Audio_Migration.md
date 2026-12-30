@@ -856,3 +856,9 @@ Hosted dev 9da10ab passed the forced sample failure, delayed Journey, five switc
 The alert identifies a failed step at 48 kHz on 45c25c5. On that release Ceremony selected a shared path that the factory loader cannot read, and partial automation or edits to legacy full-tail presets could also fail. The exact user selection is unknown. Dev 3bc5d3f fixes these paths and checks selection races. Next apply the scoped change to an isolated production candidate and verify the production catalog, Sentry environment guards, worker and export.
 
 Hosted mantice-dev reported 3bc5d3f and passed all seven templates and the edit, retry, race and export scenarios at 48 kHz. The isolated production build also passed these checks, all 814 factory/automation configurations, SDK environment and privacy tests, WAV, Journey, saved preset recovery and shared links with publication mocked. Next promote after release approval and verify the exact live SHA and Journey flows with telemetry blocked.
+
+### MANTICE-C and MANTICE-E — promotion from dev 500674b
+
+The hosted dev regression passed at 48 kHz. C was reproduced with an interrupted impulse request. E lacked a stack, so handling optional analytics failures is preventive and its original cause remains unknown. Apply the approved retry, cancellation, telemetry isolation and redacted diagnostic changes on e0c2932, preserving the production Sentry checks and licensing. Verify both HTML copies, SDK envelopes, browser playback and Pages before publishing.
+
+The production build passed the 48 kHz impulse regression, including transient failures, permanent failures, Stop and mocked analytics errors. All 18 DSP/cache and 15 analytics/Sentry configuration tests passed, including HTML parity. The pinned SDK passed dev and production privacy checks with delivery intercepted. Publish the scoped release and verify the live SHA and browser behavior with third-party traffic blocked.

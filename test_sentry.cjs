@@ -58,7 +58,7 @@ async function verify() {
           {field:'secret-name',rule:'secret-name'});
         errorMonitor.report('export', new Error('secret-name'), 'secret-name', 'secret-name');
         setTimeout(() => { throw new TypeError('secret-name'); }, 0);
-        Promise.reject(new Error('secret-name'));
+        Promise.reject(new TypeError('Failed to fetch secret-name'));
       `}));
       await page.addScriptTag({url:root + '/browser-audio/test.mjs?privateToken=secret-name'});
       if (enabled) {
@@ -99,6 +99,7 @@ async function verify() {
         assert.ok(['uncaught','rejection','export','playback'].includes(event.tags.workflow));
         assert.ok(event.exception.values[0].stacktrace.frames.some(f =>
           f.filename === (pages ? '/mantice' : '') + '/browser-audio/test.mjs' && f.lineno));
+        assert.equal(event.tags.rejection_kind, event.tags.workflow === 'rejection' ? 'network' : undefined);
         assert.equal(event.tags.playback_reason, event.tags.workflow === 'playback' ? 'worker_start' : undefined);
         assert.equal(event.tags.config_operation, event.tags.workflow === 'playback' ? 'layer_count' : undefined);
         assert.ok(!event.user && !event.request);
