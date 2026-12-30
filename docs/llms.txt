@@ -1,0 +1,10 @@
+# Mantice — ambient drone synthesizer
+
+> Free browser instrument by Matteo Bassi (bassimat). Layer FM, subtractive, granular and wavetable synthesis for evolving ambient drones. The browser instrument and the Apple silicon VST3 are separate editions.
+
+## Official links
+
+- [Play online](https://bassimatte.github.io/mantice/)
+- [mantice vst3](https://bassimatte.github.io/officina/mantice-vst3/)
+- [Source and usage terms](https://github.com/bassimatte/mantice)
+- [Other instruments](https://bassimatte.github.io/)
