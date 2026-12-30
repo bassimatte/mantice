@@ -50,3 +50,7 @@ See [audio credits](AUDIO-CREDITS.md) before sharing music or distributing files
 The publishing dialog asks contributors to agree to the following terms. They apply only to new submissions where accepted. Existing contributions retain their original terms.
 
 > Only share material you have permission to publish. I authorize Bassimat to host, copy, adapt and redistribute my contributions to this preset and its included wavetables worldwide, without royalties, in Mantice web and plugin releases. I allow users to modify them in Mantice and release their original music commercially without mandatory credit to me. I retain ownership. Separate third-party terms still apply.
+
+## Listening guides and FAQs
+
+- [Mantice · Browser](https://bassimatte.github.io/guides/mantice/)
