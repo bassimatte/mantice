@@ -6562,7 +6562,10 @@ function showLayerParams(layer) {
 
     if (pagesBuild && fsPanel) {
       const label = document.createElement('label');
-      label.textContent = 'Freesound API token for this session ';
+      const options = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = pagesBuild.shareOrigin ? 'Use a personal Freesound token (optional)' : 'Set a Freesound token';
+      label.textContent = 'Sent directly to Freesound for this session. Clear to reset. ';
       const credential = document.createElement('input');
       credential.type = 'password';
       credential.autocomplete = 'off';
@@ -6570,14 +6573,27 @@ function showLayerParams(layer) {
         const {setFreesoundToken} = await import('./browser-audio/pages-freesound.mjs');
         setFreesoundToken(credential.value);
       });
+      const clear = document.createElement('button');
+      clear.type = 'button';
+      clear.textContent = 'Clear token';
+      clear.addEventListener('click', async () => {
+        credential.value = '';
+        const {setFreesoundToken} = await import('./browser-audio/pages-freesound.mjs');
+        setFreesoundToken('');
+        fsStatus.textContent = 'Personal token cleared.';
+      });
       label.append(credential);
-      fsPanel.prepend(label);
+      options.open = !pagesBuild.shareOrigin;
+      options.append(summary, label, clear);
+      const note = document.createElement('div');
+      note.textContent = pagesBuild.shareOrigin ? 'Search CC0 via Mantice. Audio downloads directly from Freesound.' : '';
+      fsPanel.prepend(note, options);
     }
 
     async function runFreesoundSearch() {
       const q = fsQueryEl?.value?.trim();
       if (!q) return;
-      fsStatus.textContent = 'Searching…';
+      fsStatus.textContent = 'Searching… The first search may take a few seconds.';
       fsResults.innerHTML = '';
       try {
         let data;
@@ -6586,7 +6602,7 @@ function showLayerParams(layer) {
           data = await searchFreesound(q);
         } else {
           const res = await fetch(apiUrl(`/api/freesound/search?q=${encodeURIComponent(q)}&page_size=10`));
-          if (!res.ok) { fsStatus.textContent = `Server error ${res.status}`; return; }
+          if (!res.ok) { fsStatus.textContent = res.status === 429 ? 'Search limit reached. Try later.' : 'Freesound search unavailable. Try again later.'; return; }
           data = await res.json();
         }
         if (!data.ok) { fsStatus.textContent = `Error: ${data.error || 'unknown'}`; return; }
@@ -6671,7 +6687,7 @@ function showLayerParams(layer) {
       const input = rawInput.trim();
       if (!input) return;
       // Extract numeric ID from URL or bare number
-      const m = input.match(/(\d{5,})/);
+      const m = input.match(/^(?:https?:\/\/(?:www\.)?freesound\.org\/(?:people\/[^/]+\/)?(?:sounds|s)\/)?([1-9]\d{0,11})\/?(?:[?#].*)?$/i);
       if (!m) { fsStatus.textContent = 'Could not find a Freesound ID in that input.'; return; }
       const soundId = m[1];
       fsStatus.textContent = `Loading sound #${soundId}…`;

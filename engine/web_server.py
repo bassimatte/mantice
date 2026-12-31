@@ -47,7 +47,7 @@ except ImportError:
         "Install with: pip install fastapi uvicorn[standard]"
     )
 
-from . import config
+from . import config, freesound
 from .preset_loader import load_preset, load_preset_from_yaml_string
 from .preset_client import (
     _preset_to_ui_params, _ui_params_to_preset,
@@ -159,8 +159,6 @@ def _github_branch_from_env(environ=None) -> str:
 
 
 GITHUB_BRANCH = _github_branch_from_env()
-FREESOUND_API_KEY = os.environ.get("FREESOUND_API_KEY", "zwjXCAeWopixCMievVQ5q1FLmyh1DBvMf4HJuqNE")
-FREESOUND_BASE = "https://freesound.org/apiv2"
 
 _GH_API_BASE = f"https://api.github.com/repos/{GITHUB_REPO}/contents"
 _GH_RAW_BASE = f"https://raw.githubusercontent.com/{GITHUB_REPO}/{GITHUB_BRANCH}"
@@ -855,142 +853,86 @@ async def get_sample_pitch(filepath: str):
     return {"hz": hz, "cached": False}
 
 
+def _fs_client(request: Request):
+    # Reject cross-site browser use of the shared quota. Native requests may lack Origin.
+    origin = request.headers.get("origin")
+    if os.environ.get("RAILWAY_ENVIRONMENT_ID") and origin:
+        pages = os.environ.get("MANTICE_PAGES_ORIGIN") or "https://bassimatte.github.io"
+        if origin not in {pages.rstrip("/"), "https://" + request.headers.get("host", "")}:
+            raise freesound.Unavailable(403, "Use Mantice to search Freesound.")
+    return request.client.host if request.client else "local"
+
+
+def _fs_error(exc):
+    return JSONResponse({"ok": False, "error": str(exc)}, status_code=exc.status)
+
+
 @app.get("/api/freesound/search")
-async def freesound_search(q: str, page_size: int = 10):
-    """Proxy Freesound search — returns CC0-licensed sounds matching the query."""
-    import json as _json
-    # Only filter by CC0 license — no duration limit (previews are always ~30s clips regardless)
-    filt = urllib.request.quote('license:"Creative Commons 0"')
-    url = (f"{FREESOUND_BASE}/search/text/"
-           f"?query={urllib.request.quote(q)}"
-           f"&filter={filt}"
-           f"&sort=rating_desc"
-           f"&fields=id,name,duration,previews,username,avg_rating"
-           f"&page_size={min(page_size, 15)}"
-           f"&token={FREESOUND_API_KEY}")
+def freesound_search(request: Request, q: str, page_size: int = 10):
+    """Return bounded CC0 metadata. The browser retrieves audio directly from Freesound."""
     try:
-        loop = asyncio.get_event_loop()
-        def _fetch():
-            req = urllib.request.Request(url, headers={"User-Agent": "MANTICE/1.0"})
-            with urllib.request.urlopen(req, timeout=10) as r:
-                return _json.loads(r.read())
-        data = await loop.run_in_executor(None, _fetch)
-        results = []
-        for r in data.get("results", []):
-            preview = r["previews"].get("preview-hq-ogg") or r["previews"].get("preview-hq-mp3", "")
-            if preview:
-                results.append({"id": r["id"], "name": r["name"], "duration": round(r["duration"], 1),
-                                 "username": r["username"], "preview_url": preview,
-                                 "rating": r.get("avg_rating", 0)})
-        return JSONResponse({"ok": True, "results": results})
-    except Exception as e:
-        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
+        results = freesound.lookup(_fs_client(request), q=q, size=page_size)
+        return {"ok": True, "results": results}
+    except freesound.Unavailable as exc:
+        return _fs_error(exc)
+
+
+@app.get("/api/freesound/preview")
+def freesound_preview(request: Request, id: str):
+    try:
+        return {"ok": True, "sound": freesound.lookup(_fs_client(request), sid=id)}
+    except freesound.Unavailable as exc:
+        return _fs_error(exc)
+
+
+_fs_write_lock = threading.Lock()
+
+
+def _cache_preview(client, sid):
+    # Local editors only. Recheck the ID with Freesound instead of accepting a download URL.
+    if os.environ.get("RAILWAY_ENVIRONMENT_ID"):
+        raise freesound.Unavailable(403, "Use Mantice Pages to import previews in your browser.")
+    sound = freesound.lookup(client, sid=sid)
+    url = sound["preview_url"]
+    filename = sid + Path(url).suffix
+    cache_path = _FS_CACHE_DIR / filename
+    manifest_path = _FS_CACHE_DIR / "manifest.json"
+    try:
+        with _fs_write_lock:
+            _FS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            if not cache_path.exists():
+                with urllib.request.build_opener(freesound.NoRedirect()).open(url, timeout=15) as response:
+                    audio = response.read(16 * 1024 * 1024 + 1)
+                if not audio or len(audio) > 16 * 1024 * 1024:
+                    raise freesound.Unavailable(502, "Invalid preview size.")
+                cache_path.write_bytes(audio)
+            entries = json.loads(manifest_path.read_text()) if manifest_path.exists() else []
+            entries = [e for e in entries if str(e.get("id")) != sid]
+            entries.append({**sound, "id": sid, "file": filename})
+            manifest_path.write_text(json.dumps(entries, indent=2))
+    except (OSError, ValueError):
+        raise freesound.Unavailable(502, "Unable to save the preview.") from None
+    return {"ok": True, "filename": "freesound_cache/" + filename, "label": "FS: " + sound["name"]}
 
 
 @app.post("/api/freesound/cache")
 async def freesound_cache_sound(request: Request):
-    """Download a Freesound preview to local cache and return the filename for use in granular layer."""
-    import json as _json
-    body = await request.json()
-    sound_id = str(body.get("id", ""))
-    preview_url = body.get("preview_url", "")
-    name = body.get("name", sound_id)[:60]
-    username = body.get("username", "")
-
-    if not sound_id or not preview_url:
-        return JSONResponse({"ok": False, "error": "id and preview_url required"}, status_code=400)
-    if not re.match(r'^https://cdn\.freesound\.org/', preview_url):
-        return JSONResponse({"ok": False, "error": "Invalid preview URL"}, status_code=400)
-
-    _FS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    ext = "ogg" if preview_url.endswith(".ogg") else "mp3"
-    filename = f"{sound_id}.{ext}"
-    cache_path = _FS_CACHE_DIR / filename
-    relative_path = f"freesound_cache/{filename}"
-
-    if not cache_path.exists():
-        try:
-            loop = asyncio.get_event_loop()
-            def _download():
-                urllib.request.urlretrieve(preview_url, str(cache_path))
-            await loop.run_in_executor(None, _download)
-        except Exception as e:
-            return JSONResponse({"ok": False, "error": f"Download failed: {e}"}, status_code=500)
-
-    # Update cache manifest
-    cache_manifest_path = _FS_CACHE_DIR / "manifest.json"
-    cache_manifest = []
-    if cache_manifest_path.exists():
-        try:
-            with open(cache_manifest_path) as f:
-                cache_manifest = _json.load(f)
-        except Exception:
-            pass
-    if not any(str(e.get("id")) == sound_id for e in cache_manifest):
-        cache_manifest.append({"id": sound_id, "name": name, "username": username, "file": filename, "preview_url": preview_url})
-        with open(cache_manifest_path, "w") as f:
-            _json.dump(cache_manifest, f, indent=2)
-
-    return JSONResponse({"ok": True, "filename": relative_path, "label": f"FS: {name}"})
+    try:
+        body = await request.json()
+        sid = str(body.get("id", "")) if isinstance(body, dict) else ""
+        return await asyncio.to_thread(_cache_preview, _fs_client(request), sid)
+    except ValueError:
+        return JSONResponse({"ok": False, "error": "Invalid sound ID."}, status_code=400)
+    except freesound.Unavailable as exc:
+        return _fs_error(exc)
 
 
 @app.get("/api/freesound/load_by_id")
-async def freesound_load_by_id(id: str):
-    """Fetch a Freesound sound by its ID, cache the preview, and return filename + label.
-    Used by the paste-URL feature in the granular UI."""
-    if not re.match(r'^\d+$', id):
-        return JSONResponse({"ok": False, "error": "Invalid sound ID"}, status_code=400)
+def freesound_load_by_id(request: Request, id: str):
     try:
-        loop = asyncio.get_event_loop()
-        def _fetch():
-            url = f"{FREESOUND_BASE}/sounds/{id}/?token={FREESOUND_API_KEY}&fields=name,username,previews"
-            with urllib.request.urlopen(url, timeout=10) as resp:
-                return json.loads(resp.read())
-        data = await loop.run_in_executor(None, _fetch)
-    except Exception as e:
-        return JSONResponse({"ok": False, "error": f"Freesound API error: {e}"}, status_code=502)
-
-    preview_url = (data.get("previews") or {}).get("preview-hq-ogg") or \
-                  (data.get("previews") or {}).get("preview-hq-mp3")
-    if not preview_url:
-        return JSONResponse({"ok": False, "error": "No preview URL found"}, status_code=404)
-
-    name = (data.get("name") or id)[:60]
-    username = data.get("username", "")
-
-    # Reuse the cache endpoint logic
-    _FS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    ext = "ogg" if preview_url.endswith(".ogg") else "mp3"
-    filename = f"{id}.{ext}"
-    cache_path = _FS_CACHE_DIR / filename
-    relative_path = f"freesound_cache/{filename}"
-
-    if not cache_path.exists():
-        try:
-            loop2 = asyncio.get_event_loop()
-            def _dl():
-                urllib.request.urlretrieve(preview_url, str(cache_path))
-            await loop2.run_in_executor(None, _dl)
-        except Exception as e:
-            return JSONResponse({"ok": False, "error": f"Download failed: {e}"}, status_code=500)
-
-    # Update cache manifest
-    import json as _json
-    cache_manifest_path = _FS_CACHE_DIR / "manifest.json"
-    cache_manifest = []
-    if cache_manifest_path.exists():
-        try:
-            with open(cache_manifest_path) as f:
-                cache_manifest = _json.load(f)
-        except Exception:
-            pass
-    if not any(str(e.get("id")) == id for e in cache_manifest):
-        cache_manifest.append({"id": id, "name": name, "username": username,
-                                "file": filename, "preview_url": preview_url})
-        with open(cache_manifest_path, "w") as f:
-            _json.dump(cache_manifest, f, indent=2)
-
-    return JSONResponse({"ok": True, "filename": relative_path, "label": f"FS: {name}"})
+        return _cache_preview(_fs_client(request), id)
+    except freesound.Unavailable as exc:
+        return _fs_error(exc)
 
 
 def _browser_live_config(path, params):
