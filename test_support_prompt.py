@@ -24,7 +24,7 @@ class SupportPromptTests(unittest.TestCase):
 
     def test_prompt_is_limited_to_the_existing_host_or_explicit_dev_flag(self):
         self.assertIn("function supportPromptIsHosted()", self.static_html)
-        self.assertIn("Boolean(MANTICE_API_BASE)", self.static_html)
+        self.assertIn("Boolean(pagesBuild) || Boolean(MANTICE_API_BASE)", self.static_html)
         self.assertIn("location.hostname === MANTICE_ANALYTICS_HOST", self.static_html)
         self.assertIn("if (!supportPromptIsHosted() && !inlineExportSupportEnabled) return null;", self.static_html)
         self.assertIn("['stream', 'segmented', 'journey_stream'].includes(playback)", self.static_html)
@@ -45,7 +45,7 @@ class SupportPromptTests(unittest.TestCase):
     def test_prompt_is_non_blocking_and_accessible(self):
         self.assertIn('role="dialog" aria-modal="true"', self.static_html)
         self.assertIn('id="support-close" aria-label="Close support request"', self.static_html)
-        self.assertIn('id="support-later">Not now</button>', self.static_html)
+        self.assertIn('id="support-later">Maybe later</button>', self.static_html)
         self.assertIn('id="support-optout">Don’t ask again</button>', self.static_html)
         self.assertIn("stopAudioAndMaybeSupport", self.static_html)
         self.assertIn("maybeShowSupportPrompt('render');", self.static_html)

@@ -2316,7 +2316,7 @@ const openTidalGlass = new URLSearchParams(location.search).get('view') === 'tid
       ambient drone synth ·
       <a class="creator-link" href="https://bassimatte.github.io/">
         Matteo Bassi
-      </a>
+      </a> · <a href="https://bassimatte.github.io/support/" target="_blank" rel="noopener" style="color:inherit;white-space:nowrap;font-size:12px;text-decoration:none">♡ Support</a>
     </span>
     <span class="dirty-badge" id="dirty-indicator" title="Preset modified" style="display:none">MODIFIED</span>
   </div>
@@ -3590,11 +3590,11 @@ python main.py --journey-template ceremony --format flac --seed 42</pre>
     </div>
     <div class="support-body">
       <p class="support-kicker">Free to use · source available · no ads</p>
-      <p class="support-copy" id="support-copy">Mantice uses paid hosting for its preset library and community services. If Mantice has been useful to you, a small contribution helps cover those costs and keeps it freely available to everyone.</p>
+      <p class="support-copy" id="support-copy">I build Mantice independently. If Mantice has been useful to you, a small contribution helps cover those costs and keeps it freely available to everyone.</p>
       <p class="support-note">Supporting is entirely optional. Nothing is locked, and your completed action is never interrupted.</p>
       <div class="support-actions">
         <a class="btn" id="support-open" href="https://bassimatte.github.io/support/" target="_blank" rel="noopener">Support Mantice ↗</a>
-        <button class="btn btn-outline" id="support-later">Not now</button>
+        <button class="btn btn-outline" id="support-later">Maybe later</button>
       </div>
       <button class="support-optout" id="support-optout">Don’t ask again</button>
     </div>
@@ -4254,7 +4254,7 @@ let supportPromptTimer = null;
 let inlineExportSupportEnabled = false;
 
 function supportPromptIsHosted() {
-  return Boolean(MANTICE_API_BASE) && location.hostname === MANTICE_ANALYTICS_HOST &&
+  return (Boolean(pagesBuild) || Boolean(MANTICE_API_BASE)) && location.hostname === MANTICE_ANALYTICS_HOST &&
     (location.pathname === MANTICE_ANALYTICS_PATH ||
       location.pathname.startsWith(`${MANTICE_ANALYTICS_PATH}/`));
 }
@@ -4367,7 +4367,7 @@ function maybeShowSupportPrompt(trigger = 'listening') {
   if (supportPromptTimer) clearTimeout(supportPromptTimer);
   supportPromptTimer = setTimeout(() => {
     supportPromptTimer = null;
-    if (isStreaming || playbackSource || galleryAudition || journeyController) return;
+    if (isStreaming || browserSession || browserRender || playbackSource || galleryAudition || journeyController) return;
     showSupportPrompt(trigger);
   }, 600);
   return true;
@@ -12958,6 +12958,7 @@ async function doJourneyRender() {
     addSupportUnits(totalS / 60);
     setStatus('✓ Downloaded browser Journey');
     if (inlineExportSupportEnabled) showSupportPrompt('render');
+    else maybeShowSupportPrompt('render');
   } catch (error) {
     if (!controller.signal.aborted) errorMonitor.report('journey-export', error);
     setStatus(controller.signal.aborted ? 'Journey export cancelled' : 'Journey export failed: ' + journeyFailureMessage(error));
