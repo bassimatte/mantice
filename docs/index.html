@@ -4160,16 +4160,13 @@ const MANTICE_ANALYTICS_SCHEMA = Object.freeze({
     feature: ['layer_added', 'layer_copied', 'granular', 'wavetable', 'harmonic_tuning', 'automation', 'morphing', 'journey', 'binaural', 'shimmer', 'layer_mix'],
   },
   guide_started: {
-    guide: ['first_breath', 'deep_dive'],
     chapter: ['core', 'overview', 'sound_engines', 'movement_effects', 'wavetable_granular', 'automation_journeys'],
   },
   guide_step_reached: {
-    guide: ['first_breath', 'deep_dive'],
     chapter: ['core', 'overview', 'sound_engines', 'movement_effects', 'wavetable_granular', 'automation_journeys'],
     step: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'],
   },
   guide_completed: {
-    guide: ['first_breath', 'deep_dive'],
     chapter: ['core', 'overview', 'sound_engines', 'movement_effects', 'wavetable_granular', 'automation_journeys'],
   },
   journey_action: { action: ['preview', 'stream', 'render'] },
@@ -4230,6 +4227,21 @@ function trackUsage(eventName, properties = {}) {
     const value = String(properties[key] ?? '');
     if (allowed.includes(value)) props[key] = value;
   });
+  // A prompt click already has a support_link_opened event. Keep the monitor action above.
+  if (eventName === 'support_action' && props.action === 'opened') return false;
+  // One reversible set of enabled engines instead of four on/off properties.
+  if (eventName === 'generator_completed') {
+    const engines = ['fm', 'subtractive', 'granular', 'wavetable'];
+    if (engines.every(key => props[key])) {
+      props.engines = engines.filter(key => props[key] === 'on').join('+') || 'none';
+      for (const key of engines) delete props[key];
+    }
+  }
+  // Only the three allowlisted thresholds can become event suffixes.
+  if (eventName === 'playback_milestone' && props.duration) {
+    eventName += '_' + props.duration;
+    delete props.duration;
+  }
   if (!sendAnalyticsEvent(eventName, props) && pendingAnalyticsEvents.length < 20) {
     pendingAnalyticsEvents.push({ eventName, properties: props });
   }
@@ -11879,7 +11891,6 @@ function observeFirstGuideLayout(elements) {
 
 function activeGuideAnalyticsProperties() {
   return {
-    guide: activeGuideIsFirst ? 'first_breath' : 'deep_dive',
     chapter: activeGuideChapter,
   };
 }

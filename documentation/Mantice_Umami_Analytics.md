@@ -56,9 +56,9 @@ Do not enable Umami session replay or heatmaps for MANTICE. They are unnecessary
 | `mantice_audio_started` | Audio successfully began playing | `source`, `playback`, coarse `startup` bucket |
 | `mantice_playback_requested` | A valid Stream, Segmented, or rendered-audio playback attempt began | `playback` |
 | `mantice_playback_failed` | A playback transport encountered a terminal or recoverable failure; a successful fallback is recorded as a new request | `playback`, coarse `reason` bucket |
-| `mantice_playback_milestone` | Continuous playback reached a once-per-page milestone | `duration`, `source` |
+| `mantice_playback_milestone_30s`, `_2m`, `_5m` | Continuous playback reached a once-per-page milestone | `source` |
 | `mantice_preset_loaded` | A preset was successfully loaded | `source`, `category` |
-| `mantice_generator_completed` | Generation returned a usable result | `mood`, four synthesis-type toggles |
+| `mantice_generator_completed` | Generation returned a usable result | `mood`, `engines` |
 | `mantice_candidate_selected` | A generated candidate was selected | `texture` |
 | `mantice_mutation_completed` | Mutation returned a usable result | `amount` bucket |
 | `mantice_gallery_opened` | The gallery was opened | `sort` |
@@ -72,12 +72,12 @@ Do not enable Umami session replay or heatmaps for MANTICE. They are unnecessary
 | `mantice_workflow_started` | A major product workflow was intentionally started | `workflow` |
 | `mantice_workflow_failed` | A major workflow ended at a known failure boundary | `workflow`, coarse `reason` bucket |
 | `mantice_feature_used` | A deeper feature was first used in the current page session | `feature` |
-| `mantice_guide_started` | First Breath, the Deep Dive chooser, or a Deep Dive chapter opened | `guide`, allowlisted `chapter` |
-| `mantice_guide_step_reached` | A numbered guide step was reached for the first time in the current guide run | `guide`, allowlisted `chapter`, numbered `step` bucket |
-| `mantice_guide_completed` | A guide chapter reached its completion path | `guide`, allowlisted `chapter` |
+| `mantice_guide_started` | First Breath, the Deep Dive chooser, or a Deep Dive chapter opened | allowlisted `chapter` |
+| `mantice_guide_step_reached` | A numbered guide step was reached for the first time in the current guide run | allowlisted `chapter`, numbered `step` bucket |
+| `mantice_guide_completed` | A guide chapter reached its completion path | allowlisted `chapter` |
 | `mantice_journey_action` | A Journey preview, stream, or render successfully started/completed as appropriate | `action` |
 | `mantice_support_prompt_shown` | The optional support request became visible after substantial hosted use | `trigger` |
-| `mantice_support_action` | The user opened the support page, selected “Not now”, closed the prompt, or permanently opted out | `action` (`opened`, `later`, `closed`, or `opted_out`) |
+| `mantice_support_action` | The user selected “Not now”, closed the prompt, or permanently opted out | `action` (`later`, `closed`, or `opted_out`) |
 | `mantice_support_link_opened` | A permanent or prompted support link was opened | `source` |
 
 Events represent completed outcomes where practical. The two workflow funnel events deliberately record the start and failure boundary of five major workflows; cancellations are not failures. Playback uses its own requested/started/failed funnel. A Stream timeout or network failure followed by Segmented compatibility mode is represented as a failed Stream attempt and a new Segmented request, so recovered mobile sessions remain visible. Duplicate browser error signals for the same attempt are suppressed. Playback milestones and feature adoption are emitted at most once per milestone or feature in a page session. High-frequency controls such as sliders are deliberately excluded.
@@ -110,6 +110,15 @@ Official references:
 - <https://docs.umami.is/docs/track-events>
 - <https://docs.umami.is/docs/cloud/faq>
 
+## Comparing earlier and current data
+
+- The threshold suffix replaces the old `duration` property on `mantice_playback_milestone`. Include both forms for reports spanning the transition.
+- Use `chapter=core` for First Breath. The remaining chapters belong to Deep Dive. The redundant `guide` property is retired.
+- For generation, `engines` lists enabled engines in the order `fm`, `subtractive`, `granular`, `wavetable`, joined with `+`. The empty set is `none`. For example, `fm+granular` represents two enabled engines. Group combinations containing the engine of interest to compare with the historical on/off flags.
+- Use `mantice_support_link_opened` with `source=prompt` for prompt clicks across both periods. The duplicate `support_action` with `action=opened` is retired.
+
+Run `node --test test_umami_payloads.mjs` to check outgoing payloads offline.
+
 ## Suggested reports
 
 Start with these event counts:
@@ -124,7 +133,7 @@ Start with these event counts:
 8. `mantice_wavetable_action`
 9. `mantice_render_completed`
 10. `mantice_preset_shared`
-11. `mantice_playback_milestone`
+11. `mantice_playback_milestone_30s`, `mantice_playback_milestone_2m`, `mantice_playback_milestone_5m`
 12. `mantice_workflow_failed`
 13. `mantice_feature_used`
 
@@ -150,13 +159,13 @@ mantice_workflow_started (filter by workflow)
 
 Compare matching `mantice_workflow_failed` counts by the same `workflow` and coarse `reason`. Do not sum every workflow into a single conversion rate: Generate, Render, Share, and Wavetable upload have different user intent and completion costs.
 
-For retention of attention rather than return visits, compare `mantice_audio_started` with the `30s`, `2m`, and `5m` `mantice_playback_milestone` buckets. These milestones require uninterrupted playback and are emitted only once per page session.
+For retention of attention rather than return visits, compare `mantice_audio_started` with the three milestone events above. These milestones require uninterrupted playback and are emitted only once per page session.
 
 For playback reliability, compare `mantice_playback_requested` with `mantice_audio_started`, broken down by `playback`. Then inspect `mantice_playback_failed` by `reason`. A failed `stream` followed by a `segmented` request indicates compatibility fallback rather than complete session loss.
 
 For onboarding, compare `mantice_guide_started` with `mantice_guide_completed` by `chapter`. Use `mantice_guide_step_reached` to identify the first step where a chapter loses readers. Step numbers and chapter IDs are fixed allowlisted buckets; guide copy and control values are never sent.
 
-For voluntary support, compare `mantice_support_prompt_shown` with `mantice_support_link_opened` filtered to `source=prompt`. `mantice_support_action` distinguishes the main call to action, explicit “Not now”, closing through the X/backdrop/Escape, and permanent opt-out. The permanent About and Settings links use their own source values, so they can be distinguished from prompted interest. The shared portfolio support page separately records privacy-safe payment-option clicks as `portfolio_support_checkout_opened`. Do not infer donations from link opens or checkout starts: only PayPal can confirm a completed contribution.
+For voluntary support, compare `mantice_support_prompt_shown` with `mantice_support_link_opened` filtered to `source=prompt`. `mantice_support_action` distinguishes explicit “Not now”, closing through the X/backdrop/Escape, and permanent opt-out. The permanent About and Settings links use their own source values, so they can be distinguished from prompted interest. The shared portfolio support page separately records privacy-safe payment-option clicks as `portfolio_support_checkout_opened`. Do not infer donations from link opens or checkout starts: only PayPal can confirm a completed contribution.
 
 When the Umami account contains multiple applications, filter reports by tag `mantice` before interpreting MANTICE adoption or workflow counts.
 
